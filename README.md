@@ -1,99 +1,172 @@
-# [App name]
+# Expiration-Day Risk Explorer
 
-MSF 8615 Derivatives, Villanova University · Team: [names]
+MSF 8615 Derivatives, Villanova University · Team: Nik Duncan, Raghav Vohra, Aiden Lalonde
 
-**Live app:** [Streamlit link, once deployed]
+**Live app:** [link added once deployed on Streamlit Community Cloud]
 
-> **Using this template.** On this page, click **Use this template → Create a new repository**
-> (one per team), then invite your teammates. Work in that new repository, not here: a Codespace
-> opened on the template itself saves your commits as a fork of the template, which is public.
-> Then replace every [bracketed] placeholder below and delete this note.
+What is a same-day S&P 500 option worth right now, how sensitive is it, and how fast does that
+change as the index moves and the clock runs to the 4:00 PM close? This app starts from option
+quotes, backs out implied volatilities and the Greeks, and shows how hypothetical index moves and
+passing hours change a position's modeled value, payoff and Greeks. It is the app half of our
+group's topic, **same-day (0DTE) options**, in the course's *Options and Portfolio Risk* list.
 
 ## The question
-[One or two sentences: what decision, calculation, or risk does the app help a user understand?]
+
+Why do delta, gamma and theta change so violently in an option's final hours, and what does that
+mean in dollars for a position held on expiration day? The app answers it for one option or a
+multi-leg strategy, from real-format quotes, minute by minute until the close.
 
 ## Inputs and outputs
-- **Inputs:** [what the user enters or uploads]
-- **Outputs:** [numbers, charts, and what they mean]
+
+**Inputs**
+- **Quotes:** the sample snapshot (default), or your own Cboe delayed-quotes download (CSV).
+- **Position:** single option, vertical spread, straddle, strangle, iron condor or butterfly;
+  call or put; buy or sell; strike; distance between strikes; contracts; entry at the mid-quote
+  or paying the spread.
+- **Scenario (modeled):** an index move in points, a clock time before 4:00 PM, and an optional
+  shift in implied volatility.
+- **Assumption:** the risk-free rate (default 3.75% a year).
+
+**Outputs**
+- Value, profit or loss, and the Greeks in dollars: delta ($ per index point), gamma (change in
+  $ delta per 10 points), theta ($ per minute), vega ($ per volatility point), now and under the
+  scenario, with a plain-English read-out.
+- **Now:** intrinsic vs. time value, the legs' quotes and implied volatilities, the risk-neutral
+  chance of finishing in the money, the market's expected range to the close.
+- **Price moves:** profit or loss across index levels now, at the scenario time and at the close;
+  delta, gamma or theta across levels at several clock times ("a dial becomes a switch").
+- **Passing hours:** value and theta per minute from now to 4:00 PM with the index held still.
+- **Scenario map:** profit or loss by index move and clock time; optional 3-D view of a Greek.
+- **At 4 PM:** payoff and profit at settlement, exact break-evens, maximum profit and loss.
+- **Quotes & checks:** live checks on the loaded file and position, the volatility smile, the full
+  chain with our implied volatilities and Greeks (downloadable).
+
+Every quote is labeled *observed*; every scenario number is labeled *modeled*.
 
 ## Data
-[Where each file in `data/` comes from, when it was saved, and what is observed versus assumed.]
 
-| File in `data/` | Source | Date and time saved | Terms of use: can it be public? |
+| File in `data/` | Source | Date and time | Can it be public? |
 |---|---|---|---|
-| | | | |
+| `spx_pseudo_0dte_quotes_2026-11-05.csv` | **Made-up (pseudo) data** written by `data/make_pseudo_quotes.py` in the layout of Cboe's SPX delayed-quotes download | Labeled Thu Nov 5, 2026, 10:00 AM ET | Yes: not market data |
 
-- Save market data as dated files, for example `cboe_spx-options_2026-10-20.csv`, and show the date
-  on screen.
-- Licensed data (Bloomberg, FactSet, Risk.net, WRDS, ...) does not go into a public repository or
-  into AI tools. Keep it in `data/licensed/` (ignored by git) and run your code on it yourself.
-- Hypothetical inputs and stress scenarios are fine. Label them as such.
+The generator's inputs are known, so the tests can check that the app recovers them:
+
+| Input | Value |
+|---|---|
+| Index level | 7,680.00 |
+| Expirations | SPXW Nov 5, 2026 (same day, 360 trading minutes left) and Nov 6 (to test the filter) |
+| Rates | r = 3.75%, q = 1.20% a year, continuously compounded |
+| Smile | 16% at the money (trading-time), skew −0.10 and curvature 0.03 in standardized moneyness |
+| Strikes | 7,480 to 7,880, every 5 points |
+| Bid and ask | A spread that widens with price, noise from a fixed seed (8615), Cboe's ticks (0.05 below \$3, 0.10 above); far calls have no bid |
+
+**Real quotes.** Upload a Cboe download (cboe.com → SPX → delayed quotes → option chain, today's
+expiration, all strikes → Download CSV) without opening it in Excel. The file is read in memory
+and never saved or committed. Licensed data (Bloomberg, FactSet, WRDS) does not go into this
+repository or into AI tools.
 
 ## Method
-[Formulas and model assumptions, in plain English. Cite the textbook section.]
+
+| Step | What and why | Reference |
+|---|---|---|
+| Keep same-day SPXW options | PM-settled at the 4:00 PM close, European, cash. Monthly AM-settled SPX is left out | Cboe contract specifications |
+| Forward | Put-call parity on the 10 strikes nearest the index: F = K + e^(rT)(c − p), median | Hull eq. 17.3 |
+| Implied volatility | Solve Black-Scholes for each mid-quote (bisection with Newton steps); none if the price breaks a no-arbitrage bound | Hull Ch. 15, 17 |
+| Greeks | Closed forms with a dividend yield | Hull Table 19.6 |
+| Smile | Quadratic in ln(K/F), weighted least squares through out-of-the-money quotes, weight = 1 / half-spread in volatility | Hull Ch. 20 |
+| Scenarios | Each strike keeps its implied volatility ("sticky strike"), optionally shifted | Hull Ch. 20 |
+| Payoff statistics | Exact: profit is linear between strikes, so it is evaluated at every strike plus the slope beyond the last | Hull Ch. 12 |
+| Monte Carlo check | Simulated index at the close under the same model, discounted average payoff | Hull Ch. 21 |
+
+**Time.** Volatility runs on the trading clock: T = minutes to the close / (390 × 252) years, so
+"3:45 PM" means T = 15 / 98,280. Interest runs on the calendar clock, so annual rates are restated
+per trading year (× 98,280 / 525,600) before they are combined with T. Prices and Greeks do not
+depend on the convention, because each quote's volatility is backed out with the same T; only the
+annualized volatility figure does, and the app labels it "trading-time".
+
+**Units on screen.** Prices per index point (one SPX contract = \$100 × the index); position values
+in dollars; delta in \$ per index point; gamma as the change in \$ delta per 10 points; theta in
+\$ per trading minute; vega in \$ per volatility point.
 
 ## Tests
-Run `pytest`. Each test compares the code with a number checked independently:
-- `tests/test_pricing.py`: Black-Scholes prices match Hull's Chapter 15 example; put-call parity holds.
 
-The agent skill in `.agents/skills/check-the-numbers/` tells coding agents how to add checks like these.
+Run `pytest`. Each test compares the code with a number checked independently (98 tests, plus app
+smoke tests where Streamlit is installed).
+
+| What is checked | Independent reference |
+|---|---|
+| Black-Scholes price | Hull Example 15.6, p. 355 (c = 4.76, p = 0.81); Example 17.1, p. 392 (index call with dividend yield, c = 51.83) |
+| Delta, theta, gamma, vega | Hull Examples 19.1 (0.522), 19.2 (−4.31 a year), 19.4 (0.066), 19.6 (12.1), pp. 423–436 |
+| All Greeks to six decimals | DerivaGem 4.00a output for the same option (from the course's Ch. 19 slides): price 2.400534, delta 0.521605, gamma 0.065544, vega 0.121055, rho 0.08907. DerivaGem uses T = 20/52 exactly; the price agrees within 0.00001, consistent with DerivaGem's approximation of N(x) |
+| Greeks | Finite differences of the price function (another method) |
+| Identities and limits | Put-call parity with a dividend yield; put delta = call delta − e^(−qT); value = intrinsic at 4:00 PM; ¼ of the time → ½ the value, 2× gamma and theta at the money |
+| Implied volatility | Round trip price → volatility → price; refuses prices outside no-arbitrage bounds |
+| Reading Cboe files | Values typed by hand from the sample file; a hand-built file with Cboe's Mid column and PM times; malformed files, monthly SPX, quotes after the close |
+| Forward | Recovers the generator's forward (7,680.13) within 0.05 points; exact on noise-free prices |
+| Implied volatilities and smile | Within what each bid-ask spread allows of the generator's true smile; the fitted smile within 0.002 everywhere; 100% of quotes priced inside the spread |
+| Greeks vs. the file | Agree with the file's Delta (within 0.01) and Gamma columns |
+| Payoffs and strategies | The professor's numbers: long call 405 at 17.65 → +\$235 at 425, break-even 422.65; long put 405 at 20 → +\$500 at 380, break-even 385; straddle, butterfly and iron condor maxima, minima and break-evens from the payoff-builder page |
+| Positions | Long + short = 0 at any level and time; spread Greeks = sum of leg Greeks; paying the spread costs half the spread per leg (Hull problem 10.27) |
+| Monte Carlo | Agrees with the closed form within 4 standard errors for a single option, an iron condor and a butterfly |
+| Live checks | All pass on the sample (one expected warning: three far calls have no bid) |
+| App | The page runs for every strategy and shows the sample's mid-quote value (`tests/test_app.py`) |
+| Regression (not independent) | Our presentation's numbers (\$3,410 call at 9:30, theta −\$4 and −\$39 a minute, delta 0.41 → 0.59 vs. 0.08 → 0.92), computed with this same model |
+
+**What the tests cannot establish.** They confirm that the code implements Black-Scholes correctly
+and reads the data correctly. They do not show that Black-Scholes is the right model for a real
+same-day option (see Limitations), and tolerances reflect the precision of each reference
+(Hull prints 2–3 digits; DerivaGem 6 decimals; quotes are rounded to 0.05).
 
 ## How to run
-In a GitHub Codespace, or in VS Code on your laptop (first follow
-[`docs/local-setup.md`](docs/local-setup.md); this also works where Codespaces are blocked):
+
+In a GitHub Codespace, or in VS Code on your laptop (first follow `docs/local-setup.md`):
+
 ```
 pip install -r requirements.txt
 pytest
 streamlit run app.py
 ```
-New to Streamlit? [`docs/streamlit.md`](docs/streamlit.md) explains how an app works (the script
-reruns from top to bottom on every click), with caching, layout and deployment.
+
+To rebuild the sample file: `python data/make_pseudo_quotes.py` (it writes the same file again).
 
 ## Limitations
-[What the app cannot tell you. Which inputs are scenarios rather than observed prices?]
+
+- **Model.** Black-Scholes assumes constant volatility and a lognormal index. Real same-day
+  volatility moves during the day and around news, and the index can jump; scenarios hold each
+  strike's volatility fixed unless you shift it.
+- **One snapshot.** Scenarios show what the model implies, not what the market will quote later.
+- **Data.** The default file is made-up; its numbers illustrate the method and say nothing about the
+  market. Delayed quotes can be stale. The risk-free rate is an assumption.
+- **Scope.** Same-day SPXW options only: no monthly AM-settled SPX, no early-close days, no
+  positions held overnight, no early exercise (SPX is European).
+- **Not advice.** For teaching, not trading.
 
 ## AI use
-[Short summary. Details in `AI_LOG.md`.]
+
+Built with Claude (Anthropic) as a coding agent, under the team's direction, from a product spec
+the team approved (`docs/SPEC.md`). Details, the critic's review and examiner practice are in
+`AI_LOG.md`.
 
 ## Team contributions
+
 | Name | GitHub username | Main contributions |
 |---|---|---|
-| | | |
-
----
-
-## Project objective: explain and verify
-The team can explain what the app computes, why the method fits the question, and how each
-displayed number was verified, and every member presents part of the group demo. The team is
-responsible for the output, whoever or whatever wrote the code. The evidence: tests against
-independent numbers (`tests/`) and `AI_LOG.md` (AI use, the critic's review, examiner practice),
-scored against [`RUBRIC.md`](RUBRIC.md). Every member also makes at least one commit under their
-own GitHub account (criterion 7).
+| Nik Duncan | nduncan24 | Project lead: spec decisions, supervision of the build, review |
+| Raghav Vohra | | |
+| Aiden Lalonde | | |
 
 ## Files in this repository
-| File | Who uses it | What it is for |
-|---|---|---|
-| `README.md` | You | This page: the question, data, method, checks, limitations and team |
-| `AI_LOG.md` | You | How you used AI, the critic's findings and your fixes, and examiner practice |
-| `RUBRIC.md` | You read it | How the app is graded |
-| `AGENTS.md` | The agent | Standing rules it reads every session. Add a rule when it repeats a mistake |
-| `PLAN.md` | The agent | Notes on the current task, so a new session can pick up where the last one stopped |
-| `app.py`, `pricing.py`, `tests/`, `data/` | Code | The page, the formulas, the checks, the dated data files |
-| `docs/` | You, when needed | Guides: [laptop setup](docs/local-setup.md), [coding agents](docs/agent-setup.md), [Streamlit](docs/streamlit.md), [git as a team](docs/git-and-teamwork.md) |
 
-To read a `.md` file with its formatting: on github.com, click it. In a Codespace, right-click it
-and choose **Open Preview** (Ctrl+Shift+V).
-
-## Working with agents
-Set up the agent you want with [`docs/agent-setup.md`](docs/agent-setup.md): GitHub Copilot (free
-for students), Antigravity CLI, Codex or Claude Code. All of them read `AGENTS.md`. Use each tool's
-built-in plan mode to plan a step. Two review helpers live in `.github/agents/`:
-- `critic`: adversarial review in a new session; cannot edit files; findings go in `AI_LOG.md`
-- `examiner`: asks practice questions for the group demo and scores them against `RUBRIC.md`
-
-In Copilot, pick them from the agent menu. In other tools, start a new session and ask the agent
-to read the file and follow it (`docs/agent-setup.md` has the prompt).
-
-## Working as a team
-See [`docs/git-and-teamwork.md`](docs/git-and-teamwork.md): pull before you start, one owner per
-file, push when a piece of work is done, and what to do when git reports a merge conflict.
+| File | What it is for |
+|---|---|
+| `app.py` | The Streamlit page: inputs, layout, text. No formulas |
+| `pricing.py` | Black-Scholes prices, Greeks and implied volatility (with the template's original functions) |
+| `clock.py` | The trading-day clock: minutes to the close, T in years, rate conversion |
+| `chain.py` | Cboe file reader, same-day filter, parity forward, implied volatilities, Greeks, smile |
+| `scenarios.py` | Positions and strategies, scenarios, exact payoff statistics |
+| `checks.py` | The live checks shown in the app, including Monte Carlo |
+| `charts.py` | Plotly figures in the app's style |
+| `data/` | The sample file and the script that writes it |
+| `tests/` | The checks listed above |
+| `docs/SPEC.md` | The product spec the app was built from |
+| `AI_LOG.md`, `AGENTS.md`, `PLAN.md`, `RUBRIC.md`, `docs/` | From the course template: AI log, agent rules, working plan, rubric, guides |

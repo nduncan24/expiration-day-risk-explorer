@@ -8,7 +8,11 @@ and current. When an agent makes the same mistake twice, add a rule here.
 - Teams have 3-5 students. Each member needs at least one own-account commit visible on GitHub.
 - Read RUBRIC.md for assessment criteria. Do not alter it to improve a score.
 - MSF 8615 Derivatives (Villanova) student team project, built with Streamlit.
-- App: [one sentence: what question does the app help a user answer?]
+- App: Expiration-Day Risk Explorer: what a same-day SPX option (or strategy) is worth, how
+  sensitive it is, and how value, payoff and Greeks change as the index moves and the clock runs to
+  the 4:00 PM close. Spec: `docs/SPEC.md`.
+- Time: volatility uses trading-time T = minutes / 98,280; rates are restated per trading year with
+  `clock.rate_in_trading_time` before they meet T. Never mix annual r with trading-time T.
 - Users: classmates and recruiters. Explain every result in plain English on screen.
 
 ## Structure

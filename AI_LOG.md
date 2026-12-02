@@ -9,7 +9,11 @@ to explain at the demo.
 
 | Date | Who | Tool and model | What we asked | What we kept or changed | How we checked it |
 |---|---|---|---|---|---|
-| 2026-10-20 | (name) | GitHub Copilot, Auto | Explain pricing.py and the tests | Nothing changed | Read the code and ran pytest |
+| 2026-12-02 | (team to confirm) | Claude (Anthropic), Claude Opus 5.5, claude.ai coding session | Read the template, rubric, the course's demo apps and our topic; draft a product spec (`docs/SPEC.md`) | Team chose Plotly charts, a light navy theme, multi-leg strategies as the first stretch feature, and the proposed sample-data inputs | Nik reviewed the spec section by section before any code |
+| 2026-12-02 | (team to confirm) | Claude Opus 5.5 | M1: `pricing.py` (prices, Greeks, implied volatility with a dividend yield) and `clock.py` | Kept the template's functions; DerivaGem test first failed by 0.00007: traced to Hull rounding T to 0.3846 (DerivaGem uses 20/52), documented tolerance | 57 tests against Hull Examples 15.6, 17.1, 19.1–19.6, DerivaGem, parity, finite differences |
+| 2026-12-02 | (team to confirm) | Claude Opus 5.5 | M2: sample-data generator and Cboe reader (`chain.py`) | A test caught a convention error: interest was charged over trading-time T (5.3× too much). Fixed by restating rates per trading year; rule added to `AGENTS.md` | Recovers the generator's forward and smile; hand-built edge-case files |
+| 2026-12-02 | (team to confirm) | Claude Opus 5.5 | M3: multi-leg positions, scenarios, exact payoff statistics, live checks with Monte Carlo | Nothing material changed | The professor's payoff and strategy numbers; identities; Monte Carlo within 4 standard errors |
+| 2026-12-02 | (team to confirm) | Claude Opus 5.5 | M4: Streamlit interface (`app.py`, `charts.py`, theme) | A full run with stand-in modules (196 input combinations) found a chart bug (duplicate `hovermode`); fixed. No web fonts, to avoid sending viewers' IP addresses to a third party | Page runs for every strategy; app smoke tests added for GitHub Actions; visual review of the deployed app still to do |
 
 ## 2. Critic review
 Run the critic agent in a **new chat session**, before each milestone and before the demo. Log every

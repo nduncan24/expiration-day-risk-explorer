@@ -1,6 +1,6 @@
 # Product spec: Expiration-Day Risk Explorer
 
-MSF 8615 Derivatives, Villanova · Team: Nik Duncan, Raghav Vohra, Aiden Lalonde · Draft 1, Dec 2, 2026
+MSF 8615 Derivatives, Villanova · Team: Nik Duncan, Raghav Vohra, Aiden Lalonde · Approved Dec 2, 2026
 
 This is the blueprint the app is built from. It is written before any code, so the team can
 approve the design once and the build does not have to be redone. `PLAN.md` points the coding
@@ -255,7 +255,10 @@ Each member commits under their own GitHub account (a commit someone else makes 
 | Live demo fails on Dec 8 | Deployed app, a local copy, and backup screenshots or a recording |
 | Data terms | Sample data in the repo; real files only uploaded at run time |
 
-## 13. Decisions needed from the team
+## 13. Decisions (made Dec 2, 2026)
+
+Decided: Plotly charts; the light Villanova-navy theme; stretch S1 (multi-leg) built into the core,
+S3 and S2 next if time allows; the sample-data inputs as proposed. The options considered:
 
 1. **Charts:** Plotly (recommended: richer hover and a 3-D view; adds one package to
    `requirements.txt`) or Altair (already in the template).

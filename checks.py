@@ -120,7 +120,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
     out.append(Check(
         "Position value = market mid-quotes",
         PASS if gap < 0.01 * max(1.0, abs(market_now)) + 0.5 else FAIL,
-        f"Model \\${model_now:,.2f} vs. mid-quotes \\${market_now:,.2f}.",
+        f"Model ${model_now:,.2f} vs. mid-quotes ${market_now:,.2f}.",
         "Observed prices: each leg's volatility is backed out of its own mid-quote, so the model "
         "must give back that quote."))
 
@@ -130,7 +130,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
     out.append(Check(
         "Monte Carlo agrees with Black-Scholes",
         PASS if z <= 3 else WARN,
-        f"Simulation \\${mc:,.2f} ± \\${se:,.2f} (200,000 paths) vs. formula \\${model_now:,.2f}: "
+        f"Simulation ${mc:,.2f} ± ${se:,.2f} (200,000 paths) vs. formula ${model_now:,.2f}: "
         f"{z:.1f} standard errors apart.",
         "Another method (Hull Ch. 21, course Module 10): it shares the model's assumptions but "
         "not its formula, so a coding error in either would show up here."))
@@ -141,6 +141,6 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
     out.append(Check(
         "At 4:00 PM, value = payoff",
         PASS if abs(at_close - pay) < 1e-6 else FAIL,
-        f"Model value at the close \\${at_close:,.2f}; payoff formula \\${pay:,.2f} (index unchanged).",
+        f"Model value at the close ${at_close:,.2f}; payoff formula ${pay:,.2f} (index unchanged).",
         "A limit: with no time left an option is worth exactly its payoff (Hull Ch. 10)."))
     return out

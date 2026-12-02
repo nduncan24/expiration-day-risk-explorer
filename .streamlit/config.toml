@@ -1,0 +1,24 @@
+# App theme: an institutional research look in Villanova navy. No web fonts are loaded (they
+# would send viewers' IP addresses to a third party); Streamlit's built-in font is used.
+[theme]
+base = "light"
+primaryColor = "#0b2d72"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6f9"
+textColor = "#1e252d"
+borderColor = "#d5dae0"
+linkColor = "#1d4590"
+baseRadius = "medium"
+showWidgetBorder = true
+showSidebarBorder = true
+metricValueFontSize = "1.65rem"
+metricValueFontWeight = 650
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+dataframeHeaderBackgroundColor = "#eaf1fa"
+chartCategoricalColors = ["#0b2d72", "#c98a00", "#1f7a46", "#b3261e", "#6b7580", "#4f7cc4"]
+
+[theme.sidebar]
+backgroundColor = "#f4f6f9"
+
+[client]
+toolbarMode = "minimal"

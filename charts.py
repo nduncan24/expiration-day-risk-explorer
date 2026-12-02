@@ -1,0 +1,243 @@
+"""Plotly figures in the app's visual style. Display only: every number plotted comes from
+scenarios.py, chain.py or checks.py. No Streamlit code.
+
+Color meaning, the same on every chart:
+    navy   the position now (observed quotes)          amber  the scenario (modeled)
+    gray   at the 4:00 PM close / reference lines     green / red  profit / loss only
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+import clock
+
+NAVY, NAVY_2, AMBER, GREEN, RED = "#0b2d72", "#4f7cc4", "#c98a00", "#1f7a46", "#b3261e"
+GRAY, LIGHT, INK, INK_2 = "#6b7580", "#d5dae0", "#1e252d", "#4f5965"
+FONT = "Source Sans Pro, Segoe UI, Helvetica, Arial, sans-serif"
+TIME_COLORS = ["#9fb4d9", "#6f8fc8", "#3f67b0", "#1d4590", "#0b2d72", "#06173d"]
+
+
+def _layout(fig: go.Figure, height: int = 420, title: str | None = None, **kw) -> go.Figure:
+    settings = dict(
+        template="plotly_white", height=height, font=dict(family=FONT, size=13, color=INK),
+        margin=dict(l=10, r=10, t=48 if title else 16, b=10), hovermode="x unified",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
+                    bgcolor="rgba(0,0,0,0)", font=dict(size=12)),
+        hoverlabel=dict(font=dict(family=FONT, size=12)))
+    if title:
+        settings["title"] = dict(text=title, x=0, xanchor="left", font=dict(size=15, color=INK))
+    settings.update(kw)                 # chart-specific settings win over the defaults
+    fig.update_layout(**settings)
+    fig.update_xaxes(showgrid=True, gridcolor="#eef1f5", zeroline=False, linecolor=LIGHT,
+                     ticks="outside", tickcolor=LIGHT)
+    fig.update_yaxes(showgrid=True, gridcolor="#eef1f5", zeroline=False, linecolor=LIGHT)
+    return fig
+
+
+def _vline(fig, x, text, color=GRAY, dash="dot", row=None, col=None, position="top"):
+    kw = dict(row=row, col=col) if row else {}
+    fig.add_vline(x=x, line=dict(color=color, width=1.2, dash=dash), **kw)
+    fig.add_annotation(x=x, y=1.0 if position == "top" else 0.0, yref="paper", text=text,
+                       showarrow=False, yanchor="bottom" if position == "top" else "top",
+                       font=dict(size=11, color=color), bgcolor="rgba(255,255,255,0.85)")
+
+
+def _zero(fig, row=None, col=None):
+    kw = dict(row=row, col=col) if row else {}
+    fig.add_hline(y=0, line=dict(color="#9aa4ae", width=1), **kw)
+
+
+def clock_axis(day: date, minutes_left) -> list[datetime]:
+    """Datetimes on the quote date for minutes-left values, so time axes read like a clock."""
+    return [datetime.combine(day, clock.clock_time(m)) for m in np.atleast_1d(minutes_left)]
+
+
+# ---------------------------------------------------------------------------------------------
+
+def pnl_vs_level(now: pd.DataFrame, scen: pd.DataFrame | None, close: pd.DataFrame, spot: float,
+                 scenario_level: float, breakevens, scenario_label: str) -> go.Figure:
+    """P&L across index levels: now (navy), at the scenario time (amber), at the close (gray)."""
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=close["level"], y=close["profit"], name="At the 4:00 PM close",
+                             line=dict(color=GRAY, width=2, dash="dash"),
+                             hovertemplate="%{y:$,.0f}"))
+    if scen is not None:
+        fig.add_trace(go.Scatter(x=scen["level"], y=scen["pnl"], name=scenario_label,
+                                 line=dict(color=AMBER, width=3), hovertemplate="%{y:$,.0f}"))
+    fig.add_trace(go.Scatter(x=now["level"], y=now["pnl"], name="Now (from the quotes)",
+                             line=dict(color=NAVY, width=3), hovertemplate="%{y:$,.0f}"))
+    _zero(fig)
+    _vline(fig, spot, f"index now {spot:,.0f}", NAVY)
+    if abs(scenario_level - spot) > 1e-9:
+        _vline(fig, scenario_level, f"scenario {scenario_level:,.0f}", AMBER, position="bottom")
+    for be in breakevens:
+        if now["level"].min() <= be <= now["level"].max():
+            fig.add_trace(go.Scatter(x=[be], y=[0], mode="markers", showlegend=False,
+                                     marker=dict(color=GRAY, size=8, symbol="diamond"),
+                                     hovertemplate=f"break-even at the close {be:,.1f}<extra></extra>"))
+    _layout(fig, 430, yaxis_title="Profit or loss ($)", xaxis_title="S&P 500 index level")
+    fig.update_yaxes(tickprefix="$", tickformat=",.0f")
+    fig.update_xaxes(tickformat=",.0f")
+    return fig
+
+
+def greek_vs_level(curves: pd.DataFrame, field: str, ylabel: str, spot: float, strikes,
+                   fmt: str) -> go.Figure:
+    """One Greek across index levels, one line per clock time (light = early, dark = late)."""
+    fig = go.Figure()
+    times = list(dict.fromkeys(curves["clock"]))
+    colors = TIME_COLORS[-len(times):] if len(times) <= len(TIME_COLORS) else None
+    for i, t in enumerate(times):
+        d = curves[curves["clock"] == t]
+        fig.add_trace(go.Scatter(x=d["level"], y=d[field], name=t,
+                                 line=dict(width=3 if i == len(times) - 1 else 2,
+                                           color=colors[i] if colors else None),
+                                 hovertemplate="%{y:" + fmt + "}"))
+    _zero(fig)
+    _vline(fig, spot, f"index now {spot:,.0f}", NAVY)
+    for k in strikes:
+        fig.add_vline(x=k, line=dict(color=LIGHT, width=1, dash="dash"))
+    _layout(fig, 400, yaxis_title=ylabel, xaxis_title="S&P 500 index level",
+            legend_title_text="Clock time  ")
+    fig.update_xaxes(tickformat=",.0f")
+    return fig
+
+
+def through_the_day(df: pd.DataFrame, day: date, now_minutes: int,
+                    scenario_minutes: int) -> go.Figure:
+    """Index held still: position value (top) and theta in $ per minute (bottom) until the close."""
+    x = clock_axis(day, df["minutes_left"])
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+                        subplot_titles=("Position value ($)", "Theta: $ per minute of time passing"),
+                        row_heights=[0.55, 0.45])
+    fig.add_trace(go.Scatter(x=x, y=df["value"], name="Value", line=dict(color=NAVY, width=3),
+                             hovertemplate="%{y:$,.0f}"), row=1, col=1)
+    fig.add_trace(go.Scatter(x=x, y=df["theta_per_min"], name="Theta per minute",
+                             line=dict(color=RED if df["theta_per_min"].iloc[0] < 0 else GREEN,
+                                       width=2.5), fill="tozeroy",
+                             fillcolor="rgba(179,38,30,0.08)" if df["theta_per_min"].iloc[0] < 0
+                             else "rgba(31,122,70,0.08)",
+                             hovertemplate="%{y:$,.2f} per min"), row=2, col=1)
+    for r in (1, 2):
+        _zero(fig, row=r, col=1)
+    xs = clock_axis(day, [scenario_minutes])[0]
+    if scenario_minutes != now_minutes:
+        fig.add_vline(x=xs, line=dict(color=AMBER, width=1.5, dash="dot"))
+    _layout(fig, 520, showlegend=False)
+    fig.update_xaxes(tickformat="%-I:%M %p", row=2, col=1)
+    fig.update_yaxes(tickprefix="$", tickformat=",.0f", row=1, col=1)
+    fig.update_yaxes(tickprefix="$", tickformat=",.1f", row=2, col=1)
+    fig.update_annotations(font=dict(size=13, color=INK_2), x=0, xanchor="left")
+    return fig
+
+
+def scenario_heatmap(grid: pd.DataFrame, spot: float) -> go.Figure:
+    """P&L by index move (rows) and clock time (columns); green = profit, red = loss."""
+    z = grid.to_numpy()
+    lim = float(np.nanmax(np.abs(z))) or 1.0
+    ylab = [f"{m:+,.0f} pts → {spot + m:,.0f}" for m in grid.index]
+    text = [[("−$" if v < 0 else "$") + f"{abs(v):,.0f}" for v in row] for row in z]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=list(grid.columns), y=ylab, text=text, texttemplate="%{text}",
+        textfont=dict(size=11), zmin=-lim, zmax=lim, zmid=0, xgap=2, ygap=2,
+        colorscale=[[0, RED], [0.5, "#f7f7f5"], [1, GREEN]], showscale=False,
+        hovertemplate="move %{y}<br>by %{x}<br>P&L %{text}<extra></extra>"))
+    _layout(fig, 40 + 34 * len(ylab), hovermode="closest",
+            xaxis_title="If the move has happened by…", yaxis_title="Index move from now")
+    fig.update_xaxes(side="top", showgrid=False)
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    return fig
+
+
+def surface3d(levels, minutes, Z, day: date, zlabel: str, fmt: str) -> go.Figure:
+    """3-D view of one output over index level and clock time."""
+    tlabels = [clock.label(m) for m in minutes]
+    fig = go.Figure(go.Surface(
+        x=np.asarray(levels), y=np.arange(len(minutes)), z=Z, colorscale="Blues", showscale=False,
+        hovertemplate="index %{x:,.0f}<br>%{customdata}<br>" + zlabel + " %{z:" + fmt + "}<extra></extra>",
+        customdata=np.array([[t] * len(levels) for t in tlabels]),
+        contours=dict(z=dict(show=True, usecolormap=True, project_z=True, width=1))))
+    step = max(1, len(minutes) // 6)
+    fig.update_layout(
+        template="plotly_white", height=560, font=dict(family=FONT, size=12, color=INK),
+        margin=dict(l=0, r=0, t=10, b=0),
+        scene=dict(xaxis=dict(title="Index level", tickformat=",.0f"),
+                   yaxis=dict(title="Clock time", tickvals=list(range(0, len(minutes), step)),
+                              ticktext=tlabels[::step]),
+                   zaxis=dict(title=zlabel), camera=dict(eye=dict(x=1.6, y=-1.6, z=0.9))))
+    return fig
+
+
+def payoff_chart(pay: pd.DataFrame, net_premium: float, breakevens, spot: float,
+                 scenario_level: float) -> go.Figure:
+    """Profit at the 4:00 PM settlement, green above zero and red below."""
+    y = pay["profit"].to_numpy()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=pay["level"], y=np.where(y >= 0, y, 0), fill="tozeroy",
+                             line=dict(width=0), fillcolor="rgba(31,122,70,0.15)",
+                             hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(x=pay["level"], y=np.where(y < 0, y, 0), fill="tozeroy",
+                             line=dict(width=0), fillcolor="rgba(179,38,30,0.12)",
+                             hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(x=pay["level"], y=y, name="Profit at the close",
+                             line=dict(color=NAVY, width=3), hovertemplate="%{y:$,.0f}"))
+    fig.add_trace(go.Scatter(x=pay["level"], y=pay["payoff"], name="Payoff (before premium)",
+                             line=dict(color=GRAY, width=1.5, dash="dot"), hovertemplate="%{y:$,.0f}"))
+    _zero(fig)
+    _vline(fig, spot, f"index now {spot:,.0f}", NAVY)
+    if abs(scenario_level - spot) > 1e-9:
+        _vline(fig, scenario_level, f"scenario {scenario_level:,.0f}", AMBER, position="bottom")
+    for be in breakevens:
+        if pay["level"].min() <= be <= pay["level"].max():
+            fig.add_trace(go.Scatter(x=[be], y=[0], mode="markers+text", text=[f"{be:,.1f}"],
+                                     textposition="top center", showlegend=False,
+                                     marker=dict(color=INK, size=8, symbol="diamond"),
+                                     hovertemplate="break-even %{x:,.2f}<extra></extra>"))
+    _layout(fig, 430, yaxis_title="Profit or loss at the close ($)", xaxis_title="Closing index level")
+    fig.update_yaxes(tickprefix="$", tickformat=",.0f")
+    fig.update_xaxes(tickformat=",.0f")
+    return fig
+
+
+def smile_chart(table: pd.DataFrame, forward: float, smile_vol, held_strikes) -> go.Figure:
+    """Implied volatility by strike: out-of-the-money quotes (dots, with bid-ask range as error
+    bars) and the fitted smile (line)."""
+    otm = table[((table["kind"] == "put") & (table["strike"] < forward)) |
+                ((table["kind"] == "call") & (table["strike"] >= forward))].dropna(subset=["iv"])
+    half = ((otm["ask"] - otm["bid"]) / 2 / otm["vega"]).clip(upper=0.2)
+    fig = go.Figure()
+    for kind, color in (("put", NAVY_2), ("call", NAVY)):
+        d = otm[otm["kind"] == kind]
+        fig.add_trace(go.Scatter(
+            x=d["strike"], y=d["iv"] * 100, mode="markers", name=f"Out-of-the-money {kind}s",
+            marker=dict(color=color, size=6),
+            error_y=dict(type="data", array=half[d.index] * 100, color=LIGHT, thickness=1, width=0),
+            hovertemplate="strike %{x:,.0f}<br>implied vol %{y:.2f}%<extra></extra>"))
+    K = np.linspace(table["strike"].min(), table["strike"].max(), 300)
+    fig.add_trace(go.Scatter(x=K, y=smile_vol(K) * 100, name="Fitted smile",
+                             line=dict(color=AMBER, width=2.5), hoverinfo="skip"))
+    _vline(fig, forward, f"forward {forward:,.1f}", GRAY)
+    for k in held_strikes:
+        fig.add_vline(x=k, line=dict(color=AMBER, width=1, dash="dash"))
+    _layout(fig, 380, hovermode="closest", yaxis_title="Implied volatility (%, trading-time)",
+            xaxis_title="Strike")
+    fig.update_xaxes(tickformat=",.0f")
+    return fig
+
+
+def value_split_bar(intrinsic: float, time_value: float) -> go.Figure:
+    """One horizontal bar: intrinsic value plus time value = the position's value now."""
+    fig = go.Figure()
+    fig.add_trace(go.Bar(y=[""], x=[intrinsic], orientation="h", name="Intrinsic value",
+                         marker_color=NAVY, hovertemplate="intrinsic %{x:$,.0f}<extra></extra>"))
+    fig.add_trace(go.Bar(y=[""], x=[time_value], orientation="h", name="Time value",
+                         marker_color=AMBER, hovertemplate="time value %{x:$,.0f}<extra></extra>"))
+    _layout(fig, 140, barmode="relative", hovermode="closest")
+    fig.update_xaxes(tickprefix="$", tickformat=",.0f")
+    fig.update_yaxes(showgrid=False, showticklabels=False)
+    return fig
