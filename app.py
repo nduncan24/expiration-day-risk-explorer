@@ -500,13 +500,16 @@ with tabs[4]:
     st.plotly_chart(charts.payoff_chart(pay, pos.net_premium, stats.breakevens, spot, scen_level),
                     config=PLOT)
     p_win = sc.prob_profit(pos, spot, c.minutes_left, mkt.r_eff, mkt.q_eff, c.smile_vol)
-    m1, m2, m3, m4, m5 = st.columns(5)
+    m1, m2, m3, m4, m5 = st.columns([1, 1, 1, 1.45, 1])
     m1.metric("Net premium " + ("paid" if pos.net_premium >= 0 else "received"),
               usd(abs(pos.net_premium)), border=True)
     m2.metric("Maximum profit", usd(stats.max_profit, sign=True), border=True)
     m3.metric("Maximum loss", usd(stats.max_loss), border=True)
-    m4.metric("Break-even at the close",
-              " / ".join(f"{b:,.2f}" for b in stats.breakevens) or "none", border=True)
+    bes = stats.breakevens
+    m4.metric("Break-even" + ("s" if len(bes) > 1 else "") + " at the close",
+              " – ".join(f"{b:,.{1 if len(bes) > 1 else 2}f}" for b in bes) or "none", border=True,
+              help="Exact closing levels where profit is \\$0: " +
+                   (", ".join(f"{b:,.2f}" for b in bes) or "none") + ".")
     m5.metric("Chance of a profit", f"{p_win:.0%}", border=True,
               help="Risk-neutral probability, read off the volatility smile (Hull Ch. 20), that "
                    "the index closes where this position makes money. It also prices how much "

@@ -64,6 +64,16 @@ def _vline(fig, x, text, color=GRAY, dash="dot", row=None, col=None, position="t
                        bgcolor="rgba(255,255,255,0.85)")
 
 
+def _label_spot(fig, spot, xs, ys_list, text, color=NAVY):
+    """Reference line at the index now, labeled at the top of the plot unless a curve passes
+    there, in which case the label goes to the bottom."""
+    ys = np.concatenate([np.asarray(y, dtype=float) for y in ys_list])
+    lo, hi = float(np.nanmin(ys)), float(np.nanmax(ys))
+    at = max(float(np.interp(spot, xs, np.asarray(y, dtype=float))) for y in ys_list)
+    high = hi > lo and (at - lo) / (hi - lo) > 0.7
+    _vline(fig, spot, text, color, position="bottom" if high else "top")
+
+
 def _zero(fig, row=None, col=None):
     kw = dict(row=row, col=col) if row else {}
     fig.add_hline(y=0, line=dict(color="#9aa4ae", width=1), **kw)
@@ -89,7 +99,8 @@ def pnl_vs_level(now: pd.DataFrame, scen: pd.DataFrame | None, close: pd.DataFra
     fig.add_trace(go.Scatter(x=now["level"], y=now["pnl"], name="Now (from the quotes)",
                              line=dict(color=NAVY, width=3), hovertemplate="%{y:$,.0f}"))
     _zero(fig)
-    _vline(fig, spot, f"index now {spot:,.0f}", NAVY)
+    ys = [close["profit"], now["pnl"]] + ([scen["pnl"]] if scen is not None else [])
+    _label_spot(fig, spot, now["level"], ys, f"index now {spot:,.0f}")
     if abs(scenario_level - spot) > 1e-9:
         _vline(fig, scenario_level, f"scenario {scenario_level:,.0f}", AMBER, position="bottom")
     for be in breakevens:
@@ -236,13 +247,15 @@ def payoff_chart(pay: pd.DataFrame, net_premium: float, breakevens, spot: float,
     fig.add_trace(go.Scatter(x=pay["level"], y=pay["payoff"], name="Payoff (before premium)",
                              line=dict(color=GRAY, width=1.5, dash="dot"), hovertemplate="%{y:$,.0f}"))
     _zero(fig)
-    _vline(fig, spot, f"index now {spot:,.0f}", NAVY)
+    _label_spot(fig, spot, pay["level"], [y, pay["payoff"]], f"index now {spot:,.0f}")
     if abs(scenario_level - spot) > 1e-9:
         _vline(fig, scenario_level, f"scenario {scenario_level:,.0f}", AMBER, position="bottom")
     for be in breakevens:
         if pay["level"].min() <= be <= pay["level"].max():
+            rising = np.interp(be + 1, pay["level"], y) > np.interp(be - 1, pay["level"], y)
             fig.add_trace(go.Scatter(x=[be], y=[0], mode="markers+text", text=[f"{be:,.1f}"],
-                                     textposition="top center", showlegend=False,
+                                     textposition="top left" if rising else "top right",
+                                     showlegend=False,
                                      marker=dict(color=INK, size=8, symbol="diamond"),
                                      hovertemplate="break-even %{x:,.2f}<extra></extra>"))
     _layout(fig, 430, yaxis_title="Profit or loss at the close ($)", xaxis_title="Closing index level")
