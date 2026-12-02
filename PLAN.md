@@ -23,8 +23,8 @@ next, the critic review and the team's own commits.
 
 ## Next steps
 1. Critic review in a fresh session (Nik, in VS Code); log findings and fixes in `AI_LOG.md`.
-2. Teammates' own commits (see `docs/SPEC.md` section 11); examiner practice; demo script; backup
-   screenshots.
+2. Teammates' own commits (see `docs/SPEC.md` section 11); examiner practice; rehearse
+   `docs/demo-script.md`; backup screenshots of each tab just before the demo.
 3. Stretch, if time allows: live delayed quotes (S3), several snapshots in one day (S2).
 
 ## Open questions

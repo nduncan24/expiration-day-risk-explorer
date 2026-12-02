@@ -175,4 +175,5 @@ the team approved (`docs/SPEC.md`). Details, the critic's review and examiner pr
 | `data/` | The sample file and the script that writes it |
 | `tests/` | The checks listed above |
 | `docs/SPEC.md` | The product spec the app was built from |
+| `docs/demo-script.md` | Who presents what on Dec 8, with the numbers to show and likely questions |
 | `AI_LOG.md`, `AGENTS.md`, `PLAN.md`, `RUBRIC.md`, `docs/` | From the course template: AI log, agent rules, working plan, rubric, guides |
