@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 import clock
-from pricing import greeks, intrinsic
+from pricing import greeks, intrinsic, price
 
 MULTIPLIER = 100                     # one SPX contract = $100 x the index
 SIDES = ("long", "short")
@@ -132,6 +132,53 @@ def value_split(pos: Position, mkt: Market) -> dict:
 def expected_move(spot: float, vol: float, minutes_left: float) -> float:
     """One standard deviation of the index over the time left, in points: S x sigma x sqrt(T)."""
     return float(spot * vol * np.sqrt(clock.years(minutes_left)))
+
+
+def prob_above(levels, spot: float, minutes_left: float, r_eff: float, q_eff: float, smile_vol,
+               h: float = 0.05) -> np.ndarray:
+    """Risk-neutral probability that the index closes above each level, read off the smile.
+
+    A call spread with strikes K - h and K + h, scaled by 1 / (2h), pays about $1 if the index
+    closes above K. Its price grown at the risk-free rate is the probability:
+        P(S_T > K) = -e^(rT) dC/dK      (Breeden-Litzenberger; Hull Ch. 20, implied distributions)
+    Each call is priced at its own smile volatility, so the skew is included. With a flat smile
+    this equals N(d2) (Hull Ch. 15). r_eff, q_eff: rates per trading year (clock.rate_in_trading_time);
+    smile_vol: function of strike giving the trading-time volatility. Returns values in [0, 1].
+    """
+    K = np.atleast_1d(np.asarray(levels, dtype=float))
+    T = clock.years(minutes_left)
+    if T <= 0:
+        return (spot > K).astype(float)
+    up = price("call", spot, K + h, T, smile_vol(K + h), r_eff, q_eff)
+    dn = price("call", spot, K - h, T, smile_vol(K - h), r_eff, q_eff)
+    return np.clip(-np.exp(r_eff * T) * (np.asarray(up) - np.asarray(dn)) / (2 * h), 0.0, 1.0)
+
+
+def prob_profit(pos: "Position", spot: float, minutes_left: float, r_eff: float, q_eff: float,
+                smile_vol) -> float:
+    """Risk-neutral probability that the position shows a profit (> $0) at the 4:00 PM settlement.
+
+    Profit at the close is a straight line between strikes, so its sign can only change at the
+    exact break-evens (payoff_stats). The probability is the sum, over the stretches between
+    break-evens where profit is positive, of P(close above the lower end) - P(close above the
+    upper end), with P from prob_above. Not a forecast: risk-neutral probabilities also price how
+    much investors pay to insure against moves.
+    """
+    edges = [0.0] + list(payoff_stats(pos).breakevens) + [np.inf]
+
+    def above(x: float) -> float:
+        if x <= 0:
+            return 1.0
+        if np.isinf(x):
+            return 0.0
+        return float(prob_above([x], spot, minutes_left, r_eff, q_eff, smile_vol)[0])
+
+    total = 0.0
+    for a, b in zip(edges[:-1], edges[1:]):
+        inside = (a + b) / 2 if np.isfinite(b) else a + 1.0
+        if payoff(pos, [inside])["profit"][0] > 1e-9:
+            total += above(a) - above(b)
+    return float(min(max(total, 0.0), 1.0))
 
 
 # ---------------------------------------------------------------------------------------------

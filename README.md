@@ -2,7 +2,7 @@
 
 MSF 8615 Derivatives, Villanova University · Team: Nik Duncan, Raghav Vohra, Aiden Lalonde
 
-**Live app:** [link added once deployed on Streamlit Community Cloud]
+**Live app:** https://expiration-day-risk-explorer.streamlit.app
 
 What is a same-day S&P 500 option worth right now, how sensitive is it, and how fast does that
 change as the index moves and the clock runs to the 4:00 PM close? This app starts from option
@@ -32,14 +32,18 @@ multi-leg strategy, from real-format quotes, minute by minute until the close.
   $ delta per 10 points), theta ($ per minute), vega ($ per volatility point), now and under the
   scenario, with a plain-English read-out.
 - **Now:** intrinsic vs. time value, the legs' quotes and implied volatilities, the risk-neutral
-  chance of finishing in the money, the market's expected range to the close.
+  chance of finishing in the money (from the smile, and from N(d2) for comparison), the market's
+  expected range to the close.
 - **Price moves:** profit or loss across index levels now, at the scenario time and at the close;
   delta, gamma or theta across levels at several clock times ("a dial becomes a switch").
 - **Passing hours:** value and theta per minute from now to 4:00 PM with the index held still.
-- **Scenario map:** profit or loss by index move and clock time; optional 3-D view of a Greek.
-- **At 4 PM:** payoff and profit at settlement, exact break-evens, maximum profit and loss.
-- **Quotes & checks:** live checks on the loaded file and position, the volatility smile, the full
-  chain with our implied volatilities and Greeks (downloadable).
+- **Scenario map:** profit or loss by index move (about ±2 standard deviations) and clock time,
+  through the 4:00 PM close; optional 3-D view of a Greek.
+- **At 4 PM:** payoff and profit at settlement, exact break-evens, maximum profit and loss, and the
+  risk-neutral chance of a profit.
+- **Quotes & checks:** live checks on the loaded file and position, the volatility smile, the chain
+  near the money (calls and puts side by side) or in full, with our implied volatilities and
+  Greeks (downloadable).
 
 Every quote is labeled *observed*; every scenario number is labeled *modeled*.
 
@@ -73,9 +77,10 @@ repository or into AI tools.
 | Forward | Put-call parity on the 10 strikes nearest the index: F = K + e^(rT)(c − p), median | Hull eq. 17.3 |
 | Implied volatility | Solve Black-Scholes for each mid-quote (bisection with Newton steps); none if the price breaks a no-arbitrage bound | Hull Ch. 15, 17 |
 | Greeks | Closed forms with a dividend yield | Hull Table 19.6 |
-| Smile | Quadratic in ln(K/F), weighted least squares through out-of-the-money quotes, weight = 1 / half-spread in volatility | Hull Ch. 20 |
+| Smile | Quadratic in ln(K/F), weighted least squares through out-of-the-money quotes, weight = 1 / half-spread in volatility; beyond the quoted strikes it continues in a straight line | Hull Ch. 20 |
 | Scenarios | Each strike keeps its implied volatility ("sticky strike"), optionally shifted | Hull Ch. 20 |
 | Payoff statistics | Exact: profit is linear between strikes, so it is evaluated at every strike plus the slope beyond the last | Hull Ch. 12 |
+| Risk-neutral chances | P(close above K) = −e^(rT) dC/dK, from a narrow call spread priced off the smile (Breeden-Litzenberger); equals N(d2) with a flat smile. Chance of a profit: the probability of the stretches between break-evens where profit is positive. Not forecasts | Hull Ch. 15, 20 |
 | Monte Carlo check | Simulated index at the close under the same model, discounted average payoff | Hull Ch. 21 |
 
 **Time.** Volatility runs on the trading clock: T = minutes to the close / (390 × 252) years, so
@@ -90,8 +95,8 @@ in dollars; delta in \$ per index point; gamma as the change in \$ delta per 10 
 
 ## Tests
 
-Run `pytest`. Each test compares the code with a number checked independently (98 tests, plus app
-smoke tests where Streamlit is installed).
+Run `pytest`. Each test compares the code with a number checked independently (102 tests, plus
+app smoke tests where Streamlit is installed).
 
 | What is checked | Independent reference |
 |---|---|
@@ -105,6 +110,7 @@ smoke tests where Streamlit is installed).
 | Forward | Recovers the generator's forward (7,680.13) within 0.05 points; exact on noise-free prices |
 | Implied volatilities and smile | Within what each bid-ask spread allows of the generator's true smile; the fitted smile within 0.002 everywhere; 100% of quotes priced inside the spread |
 | Greeks vs. the file | Agree with the file's Delta (within 0.01) and Gamma columns |
+| Risk-neutral chances | N(d2) computed with Python's standard library when the smile is flat (above a strike; a long call's profit = above its break-even; a put's = below); on the sample's skewed smile, two identities of the risk-neutral distribution: the area under P(close above x) equals the forward, and from K upward equals the call price grown at r; long + short chances add to 1 |
 | Payoffs and strategies | The professor's numbers: long call 405 at 17.65 → +\$235 at 425, break-even 422.65; long put 405 at 20 → +\$500 at 380, break-even 385; straddle, butterfly and iron condor maxima, minima and break-evens from the payoff-builder page |
 | Positions | Long + short = 0 at any level and time; spread Greeks = sum of leg Greeks; paying the spread costs half the spread per leg (Hull problem 10.27) |
 | Monte Carlo | Agrees with the closed form within 4 standard errors for a single option, an iron condor and a butterfly |

@@ -66,7 +66,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         PASS if width <= spread else WARN,
         f"F = {f.value:,.2f} from {f.n_strikes} strikes; single-strike estimates span "
         f"{width:.2f} points (median bid-ask spread {spread:.2f}).",
-        "Each strike gives F = K + e^{rT}(c − p) (Hull eq. 17.3) independently; they should "
+        "Each strike gives F = K + e^(rT)(c − p) (Hull eq. 17.3) independently; they should "
         "agree within the bid-ask noise."))
 
     # 2. Smile fit: a smooth smile should price most quotes inside their bid-ask spread
@@ -90,8 +90,11 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
             PASS if ok >= 0.9 else WARN,
             f"Delta within 0.02 for {ok:.0%} of {int(has.sum())} quotes (median gap "
             f"{d_err.median():.4f}); gamma median gap {g_err.median():.5f}.",
-            "Computed by the data provider with its own model and inputs, not by this app. "
-            "Small gaps are expected from different forwards, volatilities and time conventions."))
+            ("The sample file's columns, written by our generator from its true, noise-free "
+             "volatilities: this tests whether the app recovers them from noisy bid-ask quotes."
+             if c.snapshot.is_pseudo else
+             "Computed by the data provider with its own model and inputs, not by this app. "
+             "Small gaps are expected from different forwards, volatilities and time conventions.")))
     else:
         out.append(Check("Greeks vs. the file's Delta and Gamma", NA,
                          "This file has no Delta and Gamma columns to compare with.", "—"))

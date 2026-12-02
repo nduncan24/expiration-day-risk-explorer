@@ -64,8 +64,27 @@ def md(text: str) -> str:
     return text.replace("$", "\\$")
 
 
+def html_usd(x: float, d: int = 0) -> str:
+    """usd() for raw HTML blocks, where a Markdown escape would show as a backslash."""
+    return usd(x, d).replace("$", "&#36;")
+
+
 def badge(text: str, kind: str = "info") -> str:
     return f'<span class="erx-badge {kind}">{text}</span>'
+
+
+def styled(df: pd.DataFrame, formats: dict, highlight=None):
+    """A table with display formats (dollar columns get a true minus sign: −$546, not $-546).
+    formats maps column -> format string such as "{:.2f}" or a function of the value.
+    highlight: optional function of a row giving a CSS background for the whole row, or ""."""
+    sty = df.style.format(formats, na_rep="–")
+    if highlight is not None:
+        sty = sty.apply(lambda r: [highlight(r)] * len(r), axis=1)
+    return sty
+
+
+PLOT = {"displaylogo": False,
+        "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d", "toggleSpikelines"]}
 
 
 def nice_step(x: float) -> int:
@@ -242,17 +261,20 @@ if is_scenario:
     badges.append(badge(f"SCENARIO · {scen_desc}", "scen"))
 st.markdown(f'<div class="erx-badges">{"".join(badges)}</div>', unsafe_allow_html=True)
 
-legs_txt = " · ".join(f"{leg.label()} at {usd(leg.entry, 2)}" for leg in pos.legs)
+legs_txt = " · ".join(f"{leg.label()} at {html_usd(leg.entry, 2)}" for leg in pos.legs)
 paid = pos.net_premium
-st.markdown(md(f'<div class="erx-legs"><b>{pos.name}:</b> {legs_txt}. '
-               f'{"Net premium paid" if paid >= 0 else "Net premium received"}: '
-               f"<b>{usd(abs(paid))}</b>.</div>"), unsafe_allow_html=True)
+st.markdown(f'<div class="erx-legs"><b>{pos.name}:</b> {legs_txt}. '
+            f'{"Net premium paid" if paid >= 0 else "Net premium received"}: '
+            f"<b>{html_usd(abs(paid))}</b>.</div>", unsafe_allow_html=True)
 
 # ---- KPI cards -----------------------------------------------------------------------------
 day_curve = sc.across_time(pos, mkt, level=scen_level if is_scenario else None, step=5,
                            vol_shift=vol_shift)
+spark = day_curve[day_curve["minutes_left"] > 0]        # Greeks are not defined at 4:00 PM itself
+held_txt = f"the index held at {scen_level:,.0f}" if is_scenario else "the index held still"
 st.caption(md(f"**Showing: {'the scenario (' + scen_desc + '), modeled' if is_scenario else 'now, from the quotes'}.** "
-              "Arrows show the change from now."))
+              + ("Arrows show the change from now. " if is_scenario else "")
+              + f"Lines in the cards: from now to 4:00 PM with {held_txt}."))
 show = scen if is_scenario else now
 
 
@@ -268,29 +290,34 @@ def delta_txt(key, d=0, scale=1.0):
     return metric_usd(diff, d, sign=True) if abs(diff) >= 0.5 * 10**-d else None
 
 
+def line(col: str, scale: float = 1.0) -> list[float]:
+    return [float(v) for v in (spark[col] * scale).round(4)]
+
+
 k = st.columns(6)
-k[0].metric("Position value", metric_usd(show["value"]), delta_txt("value"), border=True,
-            chart_data=day_curve["value"].round(2).tolist(), chart_type="area",
+k[0].metric("Position value", usd(show["value"]), delta_txt("value"), border=True,
+            chart_data=line("value"), chart_type="area",
             delta_color="normal" if pos.net_premium >= 0 else "inverse",
-            help="What the position is worth (positive = an asset, negative = a liability). The "
-                 "sparkline shows it through the rest of the day if the index stays put.")
-k[1].metric("Profit or loss", metric_usd(show["pnl"], sign=True), delta_txt("pnl"), border=True,
+            help="What the position is worth (positive = an asset, negative = a liability).")
+k[1].metric("Profit or loss", usd(show["pnl"], sign=True), delta_txt("pnl"), border=True,
+            chart_data=line("pnl"), chart_type="area",
             help="Value minus the premium paid (or plus the premium received).")
-k[2].metric("Delta · $ per point", metric_usd(show["delta"], 2, sign=True), delta_txt("delta", 2),
-            border=True, delta_color="off",
+k[2].metric("Delta · $ per point", usd(show["delta"], 2, sign=True), delta_txt("delta", 2),
+            border=True, delta_color="off", chart_data=line("delta"), chart_type="line",
             help="How much the position gains if the S&P 500 rises 1 point. One contract's delta "
                  "of 0.50 means about $50 per point.")
-k[3].metric("Gamma · Δ per 10 pts", metric_usd(show["gamma"] * 10, 2, sign=True),
+k[3].metric("Gamma · Δ per 10 pts", usd(show["gamma"] * 10, 2, sign=True),
             delta_txt("gamma", 2, 10), border=True, delta_color="off",
+            chart_data=line("gamma", 10), chart_type="line",
             help="How much the dollar delta itself changes if the index moves 10 points. Large "
                  "gamma means the position's risk changes quickly.")
-k[4].metric("Theta · $ per minute", metric_usd(show["theta_per_min"], 2, sign=True),
+k[4].metric("Theta · $ per minute", usd(show["theta_per_min"], 2, sign=True),
             delta_txt("theta_per_min", 2), border=True, delta_color="off",
-            chart_data=day_curve["theta_per_min"].round(4).tolist(), chart_type="area",
-            help="What one minute of time passing does to the position if nothing else changes. "
-                 "The sparkline shows how it grows toward the close.")
-k[5].metric("Vega · $ per vol point", metric_usd(show["vega_per_pt"], 0, sign=True),
+            chart_data=line("theta_per_min"), chart_type="line",
+            help="What one minute of time passing does to the position if nothing else changes.")
+k[5].metric("Vega · $ per vol point", usd(show["vega_per_pt"], 0, sign=True),
             delta_txt("vega_per_pt"), border=True, delta_color="off",
+            chart_data=line("vega_per_pt"), chart_type="line",
             help="How much the position gains if implied volatility rises by one point "
                  "(e.g. 16% to 17%).")
 
@@ -338,21 +365,18 @@ with tabs[0]:
             rows.append({"Leg": leg.label(), "Bid": q["bid"], "Ask": q["ask"], "Mid": q["mid"],
                          "Entry": leg.entry, "Implied vol": leg.iv * 100,
                          "Delta $/pt": one["delta"], "Value now": one["value"]})
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
-            "Bid": st.column_config.NumberColumn(format="%.2f"),
-            "Ask": st.column_config.NumberColumn(format="%.2f"),
-            "Mid": st.column_config.NumberColumn(format="%.2f"),
-            "Entry": st.column_config.NumberColumn(format="%.2f", help="Premium per index point"),
-            "Implied vol": st.column_config.NumberColumn(format="%.2f%%",
-                                                         help="Backed out of the leg's mid-quote"),
-            "Delta $/pt": st.column_config.NumberColumn(format="$%.2f"),
-            "Value now": st.column_config.NumberColumn(format="$%,.0f")})
+        st.dataframe(styled(pd.DataFrame(rows), {
+            "Bid": "{:.2f}", "Ask": "{:.2f}", "Mid": "{:.2f}", "Entry": "{:.2f}",
+            "Implied vol": "{:.2f}%", "Delta $/pt": lambda v: usd(v, 2, sign=True),
+            "Value now": lambda v: usd(v)}), hide_index=True, width="stretch", column_config={
+            "Entry": st.column_config.Column(help="Premium per index point"),
+            "Implied vol": st.column_config.Column(help="Backed out of the leg's mid-quote")})
         st.caption("Bid, ask and mid are observed quotes (per index point; one contract is 100×). "
                    "Implied volatility and delta are computed from them with Black-Scholes.")
     with right:
         st.subheader("Where the value comes from")
         st.plotly_chart(charts.value_split_bar(split["intrinsic"], split["time_value"]),
-                        config={"displayModeBar": False})
+                        config={**PLOT, "displayModeBar": False})
         st.markdown(md(
             f"Value now **{usd(split['value'])}** = intrinsic value **{usd(split['intrinsic'])}** "
             f"(what it would pay if the index settled where it is now) + time value "
@@ -361,10 +385,15 @@ with tabs[0]:
         if len(pos.legs) == 1:
             leg = pos.legs[0]
             _, d2 = d1_d2(spot, leg.strike, clock.years(c.minutes_left), leg.iv, mkt.r_eff, mkt.q_eff)
-            p_itm = float(N(d2) if leg.kind == "call" else N(-d2))
-            st.markdown(md(f"Risk-neutral chance the {leg.kind} finishes in the money: "
-                           f"**{p_itm:.0%}** (N(d₂), Hull Ch. 15). It mixes likelihood with how much "
-                           "investors pay to insure against moves, so it is not a forecast."))
+            p_bs = float(N(d2) if leg.kind == "call" else N(-d2))
+            above = float(sc.prob_above([leg.strike], spot, c.minutes_left, mkt.r_eff, mkt.q_eff,
+                                        c.smile_vol)[0])
+            p_smile = above if leg.kind == "call" else 1 - above
+            st.markdown(md(
+                f"Risk-neutral chance the {leg.kind} finishes in the money: **{p_smile:.0%}** read "
+                f"off the whole smile (Hull Ch. 20), {p_bs:.0%} from N(d₂) with this strike's "
+                "volatility alone (Hull Ch. 15). The gap is the skew. Both also price how much "
+                "investors pay to insure against moves, so neither is a forecast."))
 
 # ---- Price moves ---------------------------------------------------------------------------
 with tabs[1]:
@@ -375,7 +404,7 @@ with tabs[1]:
     close_curve = pd.DataFrame({"level": levels, **sc.payoff(pos, levels)})
     st.plotly_chart(charts.pnl_vs_level(now_curve, scen_curve, close_curve, spot, scen_level,
                                         stats.breakevens,
-                                        f"At {clock.label(scen_minutes)} (scenario)"))
+                                        f"At {clock.label(scen_minutes)} (scenario)"), config=PLOT)
     st.caption("Navy: now. Amber: at the scenario's clock time. Dashed gray: at the 4:00 PM close. "
                "As time runs out, the curve bends into the sharp shape of the payoff.")
 
@@ -388,7 +417,10 @@ with tabs[1]:
         "Theta": ("theta_per_min", "Theta ($ per minute)", "$,.2f")}[greek]
     curves = pd.concat([sc.across_levels(pos, mkt, levels, m, vol_shift) for m in time_list])
     curves["gamma10"] = curves["gamma"] * 10
-    st.plotly_chart(charts.greek_vs_level(curves, field, ylabel, spot, pos.strikes, fmt))
+    st.plotly_chart(charts.greek_vs_level(curves, field, ylabel, spot, pos.strikes, fmt),
+                    config=PLOT)
+    st.caption("One line per clock time, light (now) to dark (latest). Dashed lines: the "
+               "position's strikes.")
     if len(pos.legs) == 1 and time_list[-1] < c.minutes_left:
         K = pos.legs[0].strike
         a = sc.evaluate(pos, mkt, S=np.array([K - 20, K + 20]), minutes=c.minutes_left)["delta"]
@@ -409,15 +441,16 @@ with tabs[2]:
                                 else f"Scenario level ({scen_level:,.0f})")
     level_held = spot if hold == "now" else scen_level
     td = sc.across_time(pos, mkt, level=level_held, step=1, vol_shift=vol_shift)
-    st.plotly_chart(charts.through_the_day(td, day, c.minutes_left, scen_minutes))
+    st.plotly_chart(charts.through_the_day(td, day, c.minutes_left, scen_minutes), config=PLOT)
     pick = td[td["minutes_left"].isin([c.minutes_left, *later, 1])]
-    st.dataframe(pd.DataFrame({
+    st.dataframe(styled(pd.DataFrame({
         "Clock": pick["clock"], "Value": pick["value"], "P&L": pick["pnl"],
         "Delta $/pt": pick["delta"], "Gamma $Δ/10 pts": pick["gamma"] * 10,
-        "Theta $/min": pick["theta_per_min"]}), hide_index=True, width="stretch",
-        column_config={c_: st.column_config.NumberColumn(format=f) for c_, f in [
-            ("Value", "$%,.0f"), ("P&L", "$%,.0f"), ("Delta $/pt", "$%.2f"),
-            ("Gamma $Δ/10 pts", "$%.2f"), ("Theta $/min", "$%.2f")]})
+        "Theta $/min": pick["theta_per_min"]}), {
+            "Value": lambda v: usd(v), "P&L": lambda v: usd(v, sign=True),
+            "Delta $/pt": lambda v: usd(v, 2, sign=True),
+            "Gamma $Δ/10 pts": lambda v: usd(v, 2, sign=True),
+            "Theta $/min": lambda v: usd(v, 2, sign=True)}), hide_index=True, width="stretch")
     if len(pos.legs) == 1 and c.minutes_left >= 8:
         quarter = sc.evaluate(pos, mkt, S=pos.legs[0].strike, minutes=c.minutes_left / 4)
         full = sc.evaluate(pos, mkt, S=pos.legs[0].strike, minutes=c.minutes_left)
@@ -431,53 +464,79 @@ with tabs[2]:
 # ---- Scenario map --------------------------------------------------------------------------
 with tabs[3]:
     st.subheader("Profit or loss by move and by time")
-    step = nice_step(span / 6)
+    step = nice_step(max(2 * em_now, abs(move)) / 6)          # ±2 standard deviations, 13 rows
     moves = np.arange(-6 * step, 6 * step + 1, step)
-    grid = sc.scenario_grid(pos, mkt, moves, time_list, vol_shift)
-    st.plotly_chart(charts.scenario_heatmap(grid, spot), config={"displayModeBar": False})
+    grid = sc.scenario_grid(pos, mkt, moves, time_list + [0], vol_shift)
+    grid = grid.rename(columns={clock.label(0): "4:00 PM close"})
+    st.plotly_chart(charts.scenario_heatmap(grid, spot), config={**PLOT, "displayModeBar": False})
     st.caption(md("Each cell: profit or loss (in $) if the index has moved that far by that time, "
                   "holding each strike's implied volatility"
                   + (f" shifted by {vol_shift * 100:+.1f} points" if vol_shift else "")
-                  + ". The same move is worth very different amounts depending on when it happens."))
+                  + f". Rows span about ±2 standard deviations of the move to the close (±{em_now:,.0f} "
+                  "points). Green: profit, red: loss; the deepest shade on each side is that side's "
+                  "largest amount. The same move is worth very different amounts depending on when "
+                  "it happens."))
     with st.expander("3-D view: how a Greek rises toward the close", expanded=False):
         what = st.segmented_control("Surface", ["Gamma", "Theta", "Delta"], default="Gamma",
                                     required=True, label_visibility="collapsed")
-        mins = np.unique(np.linspace(c.minutes_left, 2, 40).round().astype(int))[::-1]
+        mins = np.unique(np.geomspace(max(c.minutes_left, 1), 1, 48).round().astype(int))[::-1]
         lv = sc.level_grid(spot, half_width, 61)
         fld = {"Gamma": "gamma", "Theta": "theta_per_min", "Delta": "delta"}[what]
         Z = sc.surface(pos, mkt, lv, mins, fld, vol_shift) * (10 if what == "Gamma" else 1)
         zl = {"Gamma": "$Δ per 10 pts", "Theta": "$ per min", "Delta": "$ per pt"}[what]
-        st.plotly_chart(charts.surface3d(lv, mins, Z, day, zl, "$,.2f"))
+        st.plotly_chart(charts.surface3d(lv, mins, Z, zl, "$,.2f"),
+                        config={**PLOT, "scrollZoom": False})
+        st.caption("Drag to turn the surface. The time axis gives each step an equal share of the "
+                   "remaining time on a log scale, so the final minutes, where gamma and theta "
+                   "explode, are not squeezed into a sliver.")
 
 # ---- At 4 PM --------------------------------------------------------------------------------
 with tabs[4]:
     st.subheader("The verdict at the 4:00 PM close")
     pay = pd.DataFrame({"level": levels, **sc.payoff(pos, levels)})
-    st.plotly_chart(charts.payoff_chart(pay, pos.net_premium, stats.breakevens, spot, scen_level))
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Net premium", metric_usd(abs(pos.net_premium)),
-              "paid" if pos.net_premium >= 0 else "received", delta_color="off", border=True)
-    m2.metric("Maximum profit", metric_usd(stats.max_profit), border=True)
-    m3.metric("Maximum loss", metric_usd(stats.max_loss), border=True)
+    st.plotly_chart(charts.payoff_chart(pay, pos.net_premium, stats.breakevens, spot, scen_level),
+                    config=PLOT)
+    p_win = sc.prob_profit(pos, spot, c.minutes_left, mkt.r_eff, mkt.q_eff, c.smile_vol)
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("Net premium " + ("paid" if pos.net_premium >= 0 else "received"),
+              usd(abs(pos.net_premium)), border=True)
+    m2.metric("Maximum profit", usd(stats.max_profit, sign=True), border=True)
+    m3.metric("Maximum loss", usd(stats.max_loss), border=True)
     m4.metric("Break-even at the close",
               " / ".join(f"{b:,.2f}" for b in stats.breakevens) or "none", border=True)
+    m5.metric("Chance of a profit", f"{p_win:.0%}", border=True,
+              help="Risk-neutral probability, read off the volatility smile (Hull Ch. 20), that "
+                   "the index closes where this position makes money. It also prices how much "
+                   "investors pay to insure against moves, so it is not a forecast.")
     st.caption("Exact, not read off the chart: profit at the close is a straight line between "
                "strikes, so it is evaluated at every strike and its slope beyond the last one. "
                "Settlement is in cash: payoff = max(S − K, 0) for a call, max(K − S, 0) for a put, "
-               "× 100 per contract.")
+               "× 100 per contract. Chance of a profit: the risk-neutral probability of closing "
+               "on the profitable side of the break-evens, from the quotes now.")
 
 # ---- Quotes & checks ------------------------------------------------------------------------
 with tabs[5]:
     st.subheader("Checks on this file and this position")
     icon = {checks.PASS: "✅", checks.WARN: "⚠️", checks.FAIL: "❌", checks.NA: "➖"}
     legs_key = tuple((l.kind, l.side, l.strike, l.contracts, l.entry, l.iv) for l in pos.legs)
-    for chk in monte_carlo_checks(raw, rate, name, legs_key):
+    results = monte_carlo_checks(raw, rate, name, legs_key)
+    count = {s_: sum(r.status == s_ for r in results) for s_ in icon}
+    summary = [badge(f"{count[checks.PASS]} passed", "ok")]
+    if count[checks.WARN]:
+        summary.append(badge(f"{count[checks.WARN]} warning{'s' * (count[checks.WARN] > 1)}", "scen"))
+    if count[checks.FAIL]:
+        summary.append(badge(f"{count[checks.FAIL]} failed", "warn"))
+    if count[checks.NA]:
+        summary.append(badge(f"{count[checks.NA]} not applicable"))
+    st.markdown(f'<div class="erx-badges">{"".join(summary)}</div>', unsafe_allow_html=True)
+    for chk in results:
         with st.container(border=True):
             st.markdown(md(f"{icon[chk.status]} **{chk.name}.** {chk.result}"))
             st.caption(md(f"Compared with: {chk.reference}"))
 
     st.subheader("The volatility smile")
-    st.plotly_chart(charts.smile_chart(c.table, c.forward.value, c.smile_vol, pos.strikes))
+    st.plotly_chart(charts.smile_chart(c.table, c.forward.value, c.smile_vol, pos.strikes),
+                    config=PLOT)
     st.caption(md(
         f"Dots: implied volatility of each out-of-the-money mid-quote; bars: half the bid-ask spread "
         f"in volatility terms. Line: the fitted smile. Forward from put-call parity: "
@@ -486,21 +545,52 @@ with tabs[5]:
 
     st.subheader("Same-day option chain")
     t = c.table
-    view = t[["strike", "kind", "bid", "ask", "mid", "iv", "delta", "gamma", "cboe_delta",
-              "cboe_gamma", "time_value", "flag"]].copy()
-    view["iv"] *= 100
-    st.dataframe(view, hide_index=True, width="stretch", height=380, column_config={
-        "strike": st.column_config.NumberColumn("Strike", format="%,.0f"),
-        "kind": "Type", "bid": st.column_config.NumberColumn("Bid", format="%.2f"),
-        "ask": st.column_config.NumberColumn("Ask", format="%.2f"),
-        "mid": st.column_config.NumberColumn("Mid", format="%.2f"),
-        "iv": st.column_config.NumberColumn("Implied vol", format="%.2f%%"),
-        "delta": st.column_config.NumberColumn("Delta", format="%.4f"),
-        "gamma": st.column_config.NumberColumn("Gamma", format="%.5f"),
-        "cboe_delta": st.column_config.NumberColumn("File's delta", format="%.4f"),
-        "cboe_gamma": st.column_config.NumberColumn("File's gamma", format="%.5f"),
-        "time_value": st.column_config.NumberColumn("Time value", format="%.2f"),
-        "flag": "Data flag"})
+    full = st.toggle("Show every strike and every column", value=False)
+    if not full:
+        win = max(2.5 * em_now, 60.0)
+        calls = t[t["kind"] == "call"].set_index("strike")
+        puts = t[t["kind"] == "put"].set_index("strike")
+        ks = [k_ for k_ in strikes if abs(k_ - spot) <= win]
+        wide = pd.DataFrame({
+            "Call bid": calls["bid"].reindex(ks).values, "Call ask": calls["ask"].reindex(ks).values,
+            "Call IV": calls["iv"].reindex(ks).values * 100,
+            "Call Δ": calls["delta"].reindex(ks).values,
+            "Strike": ks,
+            "Put bid": puts["bid"].reindex(ks).values, "Put ask": puts["ask"].reindex(ks).values,
+            "Put IV": puts["iv"].reindex(ks).values * 100,
+            "Put Δ": puts["delta"].reindex(ks).values})
+        held = set(pos.strikes)
+
+        def shade(r):
+            if r["Strike"] in held:
+                return "background-color: #fdf3dc; font-weight: 600"
+            return "background-color: #eaf1fa" if r["Strike"] == atm else ""
+
+        st.dataframe(styled(wide, {
+            "Call bid": "{:.2f}", "Call ask": "{:.2f}", "Call IV": "{:.2f}%", "Call Δ": "{:+.3f}",
+            "Strike": "{:,.0f}", "Put bid": "{:.2f}", "Put ask": "{:.2f}", "Put IV": "{:.2f}%",
+            "Put Δ": "{:+.3f}"}, highlight=shade), hide_index=True, width="stretch", height=420)
+        st.caption(md(
+            f"Calls on the left, puts on the right, strikes within ±{win:,.0f} points of the index "
+            "(about 2.5 standard deviations). Amber rows: your position's strikes; blue: at the "
+            "money. Bid and ask are observed; IV (trading-time) and Δ are ours, backed out of each "
+            "mid-quote. A dash: no usable quote."))
+    else:
+        view = t[["strike", "kind", "bid", "ask", "mid", "iv", "delta", "gamma", "cboe_delta",
+                  "cboe_gamma", "time_value", "flag"]].copy()
+        view["iv"] *= 100
+        st.dataframe(view, hide_index=True, width="stretch", height=420, column_config={
+            "strike": st.column_config.NumberColumn("Strike", format="%,.0f"),
+            "kind": "Type", "bid": st.column_config.NumberColumn("Bid", format="%.2f"),
+            "ask": st.column_config.NumberColumn("Ask", format="%.2f"),
+            "mid": st.column_config.NumberColumn("Mid", format="%.2f"),
+            "iv": st.column_config.NumberColumn("Implied vol", format="%.2f%%"),
+            "delta": st.column_config.NumberColumn("Delta", format="%.4f"),
+            "gamma": st.column_config.NumberColumn("Gamma", format="%.5f"),
+            "cboe_delta": st.column_config.NumberColumn("File's delta", format="%.4f"),
+            "cboe_gamma": st.column_config.NumberColumn("File's gamma", format="%.5f"),
+            "time_value": st.column_config.NumberColumn("Time value", format="%.2f"),
+            "flag": "Data flag"})
     st.download_button("Download this chain with our implied volatilities and Greeks (CSV)",
                        t.drop(columns=["symbol"], errors="ignore").to_csv(index=False).encode(),
                        file_name=f"chain_with_greeks_{day:%Y-%m-%d}.csv", mime="text/csv")
@@ -519,6 +609,8 @@ Only SPXW options that expire on the quote date are used: European, cash-settled
 **Time.** Volatility runs on the trading clock: T = minutes to the close ÷ (390 × 252). Interest runs on the calendar clock, so rates are restated per trading year (× 98,280 / 525,600). Prices and Greeks do not depend on this choice, because each quote's volatility is backed out with the same T; only the annualized volatility figure does, and it is labeled "trading-time".
 
 **Scenarios (modeled).** Each strike keeps its own implied volatility as the index moves and time passes ("sticky strike", Hull Ch. 20), shifted only if you set a volatility scenario. Risk-free rate: {rate:.2%} a year (an assumption you can change).
+
+**Chances (risk-neutral).** The chance of closing above a level is read off the smile: a narrow call spread around that level, grown at the risk-free rate, pays about $1 if the index closes above it, so its price is that probability (Breeden-Litzenberger; Hull Ch. 20). With a flat smile it equals N(d₂). The chance of a profit adds up the stretches between the exact break-evens where the position makes money. Beyond the quoted strikes the smile continues in a straight line. Risk-neutral probabilities also price how much investors pay to insure against moves, so they are not forecasts.
 
 **Checks.** Tests in `tests/` compare every formula with an independent reference: Hull Examples 15.6, 17.1 and 19.1–19.6, DerivaGem output, the course's payoff examples, put-call parity, finite differences and Monte Carlo simulation. The Checks section of the previous tab runs data checks on whatever file is loaded.
 

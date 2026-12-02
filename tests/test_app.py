@@ -49,4 +49,4 @@ def test_every_strategy_runs(app, strategy):
     app.selectbox[0].set_value(strategy).run()
     assert not app.exception
     assert not app.error
-    assert len(app.metric) == 10
+    assert len(app.metric) == 11

@@ -154,6 +154,73 @@ def test_expected_move_by_hand():
     assert sc.expected_move(7678.72, 0.18, 390) == pytest.approx(87.07, abs=0.01)
 
 
+# ---- Risk-neutral chance of finishing above a level / in profit ---------------------------------
+# References: N(d2) is the risk-neutral probability of S_T > K under a flat volatility (Hull
+# Ch. 15), computed here with the standard library, not pricing.py. With the sample's skewed
+# smile, two identities of the risk-neutral distribution (Breeden-Litzenberger, Hull Ch. 20):
+#     integral from 0 to infinity of P(S_T > x) dx = F          (the forward)
+#     integral from K to infinity of P(S_T > x) dx = e^(rT) C(K)  (the call's price, grown)
+
+def _nd2(S, K, minutes, sigma, r, q):
+    from statistics import NormalDist
+    T = minutes / 98_280
+    d2 = (np.log(S / K) + (r - q - 0.5 * sigma**2) * T) / (sigma * sqrt(T))
+    return np.array([NormalDist().cdf(x) for x in np.atleast_1d(d2)])
+
+
+def test_prob_above_with_a_flat_smile_is_n_d2():
+    S, m, r, q, vol = 7680.0, 360, 0.0255, 0.008, 0.16
+    K = np.array([7550.0, 7680.0, 7709.7, 7800.0])
+    p = sc.prob_above(K, S, m, r, q, lambda k: np.full_like(np.asarray(k, float), vol))
+    assert np.allclose(p, _nd2(S, K, m, vol, r, q), atol=1e-6)
+    # At the close it is certain: 1 below the index, 0 above
+    assert list(sc.prob_above([7600, 7700], S, 0, r, q, lambda k: vol)) == [1.0, 0.0]
+
+
+def test_prob_profit_single_option_is_n_d2_at_the_break_even():
+    S, m, r, q, vol = 7680.0, 360, 0.0255, 0.008, 0.16
+    flat = lambda k: np.full_like(np.asarray(k, float), vol)
+    long_call = Position([leg("call", "long", 7680, 29.70, iv=vol)])
+    short_call = sc.flipped(long_call)
+    expected = _nd2(S, 7709.70, m, vol, r, q)[0]                     # break-even 7,680 + 29.70
+    assert sc.prob_profit(long_call, S, m, r, q, flat) == pytest.approx(expected, abs=1e-6)
+    assert sc.prob_profit(short_call, S, m, r, q, flat) == pytest.approx(1 - expected, abs=1e-6)
+    # A long put profits below its break-even: P(S_T < 7,650.30) = N(-d2)
+    put = Position([leg("put", "long", 7680, 29.70, iv=vol)])
+    assert sc.prob_profit(put, S, m, r, q, flat) == pytest.approx(
+        1 - _nd2(S, 7650.30, m, vol, r, q)[0], abs=1e-6)
+
+
+def test_prob_above_matches_the_forward_and_call_prices_on_the_sample_smile(sample):
+    c, mkt = sample
+    from pricing import price
+    T = mkt.minutes_left / 98_280
+    x = np.arange(c.forward.value - 900, c.forward.value + 900, 0.25)   # quotes span ±200
+    p = sc.prob_above(x, c.spot, mkt.minutes_left, mkt.r_eff, mkt.q_eff, c.smile_vol)
+    assert np.all(np.diff(p) <= 1e-9)        # falls everywhere, also past the quoted strikes
+    assert p[0] > 0.999 and p[-1] < 0.001                       # 12 standard deviations out
+    area = x[0] + np.trapezoid(p, x) if hasattr(np, "trapezoid") else x[0] + np.trapz(p, x)
+    assert area == pytest.approx(c.forward.value, abs=0.1)
+    # From a strike near the money to the end of the grid: e^(rT) (C(K) - C(K_end))
+    i = int(np.searchsorted(x, 7680.0))
+    K, K_end = x[i], x[-1]
+    call = lambda k: float(price("call", c.spot, k, T, float(c.smile_vol(k)), mkt.r_eff, mkt.q_eff))
+    integral = np.trapezoid(p[i:], x[i:]) if hasattr(np, "trapezoid") else np.trapz(p[i:], x[i:])
+    assert integral == pytest.approx(np.exp(mkt.r_eff * T) * (call(K) - call(K_end)), abs=0.005)
+
+
+def test_prob_profit_iron_condor_is_the_mass_between_its_break_evens(sample):
+    c, mkt = sample
+    pos = sc.build_strategy(c, "Iron condor", center=7680, width=20)
+    lo, hi = sc.payoff_stats(pos).breakevens
+    pa = sc.prob_above([lo, hi], c.spot, mkt.minutes_left, mkt.r_eff, mkt.q_eff, c.smile_vol)
+    got = sc.prob_profit(pos, c.spot, mkt.minutes_left, mkt.r_eff, mkt.q_eff, c.smile_vol)
+    assert got == pytest.approx(pa[0] - pa[1], abs=1e-12)
+    # Long and short versions split the outcomes (no flat stretch at exactly $0)
+    assert got + sc.prob_profit(sc.flipped(pos), c.spot, mkt.minutes_left, mkt.r_eff, mkt.q_eff,
+                                c.smile_vol) == pytest.approx(1.0, abs=1e-12)
+
+
 # ---- Monte Carlo (another method) and the live checks ------------------------------------------
 
 @pytest.mark.parametrize("name", ["Single option", "Iron condor", "Butterfly"])

@@ -4,8 +4,9 @@ The team's working plan. Agents read and update this file, so a new session can 
 the last one stopped. Keep it short; replace old content instead of adding to it.
 
 ## Current goal
-Ship the Expiration-Day Risk Explorer described in `docs/SPEC.md` for the Dec 8 demo: core built
-and tested; next, deploy, review the live app by screenshot, then the critic review.
+Ship the Expiration-Day Risk Explorer described in `docs/SPEC.md` for the Dec 8 demo. Built,
+tested, deployed (https://expiration-day-risk-explorer.streamlit.app) and reviewed by screenshot;
+next, the critic review and the team's own commits.
 
 ## Decisions so far
 - 2026-12-02: Topic from the instructor: expiration-day risk explorer (real quotes → Greeks →
@@ -17,16 +18,14 @@ and tested; next, deploy, review the live app by screenshot, then the critic rev
 - 2026-12-02: Scenarios hold each strike's implied volatility ("sticky strike"), optionally shifted.
 - 2026-12-02: Plotly charts; light Villanova-navy theme; no web fonts (privacy).
 - 2026-12-02: Strategies: single, vertical, straddle, strangle, iron condor, butterfly (stretch S1 done).
+- 2026-12-02: Probabilities shown are risk-neutral, read off the smile (labeled "not a forecast").
+  Past the quoted strikes the smile continues in a straight line (a quadratic implied P > 1).
 
 ## Next steps
-1. Push to GitHub (needs the Claude GitHub app on this repo) and confirm the Actions tests pass.
-2. Deploy on share.streamlit.io (repo `nduncan24/expiration-day-risk-explorer`, branch `main`,
-   file `app.py`); add the link to the README.
-3. Review every tab of the deployed app by screenshot; fix layout issues.
-4. Critic review in a fresh session (Nik, in VS Code); log findings and fixes in `AI_LOG.md`.
-5. Teammates' own commits (see `docs/SPEC.md` section 11); examiner practice; demo script; backup
+1. Critic review in a fresh session (Nik, in VS Code); log findings and fixes in `AI_LOG.md`.
+2. Teammates' own commits (see `docs/SPEC.md` section 11); examiner practice; demo script; backup
    screenshots.
-6. Stretch, if time allows: live delayed quotes (S3), several snapshots in one day (S2).
+3. Stretch, if time allows: live delayed quotes (S3), several snapshots in one day (S2).
 
 ## Open questions
 - Should the demo also show a real Cboe download from a trading day (taken by a teammate)?

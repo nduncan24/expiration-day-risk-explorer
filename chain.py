@@ -79,9 +79,20 @@ class Chain:
         return self.snapshot.spot
 
     def smile_vol(self, K) -> np.ndarray:
-        """Volatility from the fitted smile at strike(s) K (trading-time convention)."""
-        k = np.log(np.asarray(K, dtype=float) / self.forward.value)
-        return np.maximum(np.polyval(self.smile, k), 0.01)
+        """Volatility from the fitted smile at strike(s) K (trading-time convention).
+
+        Beyond the lowest and highest quoted strikes the smile continues as a straight line with
+        its slope at the last strike. A quadratic extrapolated far past the data bends upward and
+        implies probabilities above 1 (an arbitrage); holding it flat would put a kink at the last
+        strike. The straight line keeps the implied distribution smooth (see tests).
+        """
+        F = self.forward.value
+        k = np.log(np.asarray(K, dtype=float) / F)
+        k_lo = np.log(float(self.table["strike"].min()) / F)
+        k_hi = np.log(float(self.table["strike"].max()) / F)
+        k_in = np.clip(k, k_lo, k_hi)
+        slope = np.polyval(np.polyder(self.smile), k_in)
+        return np.maximum(np.polyval(self.smile, k_in) + slope * (k - k_in), 0.01)
 
     def strikes(self) -> list[float]:
         return sorted(self.table["strike"].unique().tolist())
