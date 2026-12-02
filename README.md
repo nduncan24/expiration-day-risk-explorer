@@ -167,8 +167,8 @@ the team approved (`docs/SPEC.md`). Details, the critic's review and examiner pr
 | Name | GitHub username | Main contributions |
 |---|---|---|
 | Nik Duncan | nduncan24 | Project lead: spec decisions, supervision of the build, review |
-| Raghav Vohra | | |
-| Aiden Lalonde | | |
+| Raghav Vohra | ragotm | DerivaGem check of the same-day index option (`tests/test_greeks.py`); demo Part 2 |
+| Aiden Lalonde | MrMust-ache | Real Cboe data run and write-up (README, Data); demo Part 3 |
 
 ## Files in this repository
 
