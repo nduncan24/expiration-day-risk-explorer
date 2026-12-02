@@ -278,7 +278,13 @@ def smile_chart(table: pd.DataFrame, forward: float, smile_vol, held_strikes) ->
             marker=dict(color=color, size=6),
             error_y=dict(type="data", array=half[d.index] * 100, color=LIGHT, thickness=1, width=0),
             hovertemplate="strike %{x:,.0f}<br>implied vol %{y:.2f}%<extra></extra>"))
-    K = np.linspace(table["strike"].min(), table["strike"].max(), 300)
+    # Draw the smile where there are quotes to fit (plus a margin and the held strikes). Real files
+    # list strikes thousands of points away with no usable quote; across them the straight-line
+    # continuation would dwarf the smile itself.
+    lo = min([otm["strike"].min(), *held_strikes]) if len(otm) else table["strike"].min()
+    hi = max([otm["strike"].max(), *held_strikes]) if len(otm) else table["strike"].max()
+    pad = 0.1 * max(hi - lo, 10.0)
+    K = np.linspace(lo - pad, hi + pad, 300)
     fig.add_trace(go.Scatter(x=K, y=smile_vol(K) * 100, name="Fitted smile",
                              line=dict(color=AMBER, width=2.5), hoverinfo="skip"))
     _vline(fig, forward, f"forward {forward:,.1f}", GRAY)
@@ -286,7 +292,7 @@ def smile_chart(table: pd.DataFrame, forward: float, smile_vol, held_strikes) ->
         fig.add_vline(x=k, line=dict(color=AMBER, width=1, dash="dash"))
     _layout(fig, 380, hovermode="closest", yaxis_title="Implied volatility (%, trading-time)",
             xaxis_title="Strike")
-    fig.update_xaxes(tickformat=",.0f")
+    fig.update_xaxes(tickformat=",.0f", range=[lo - pad, hi + pad])
     return fig
 
 
