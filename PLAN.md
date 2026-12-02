@@ -20,6 +20,8 @@ the critic (Dec 2, all 7 findings fixed with tests); next, the team's own commit
 - 2026-12-02: Strategies: single, vertical, straddle, strangle, iron condor, butterfly (stretch S1 done).
 - 2026-12-02: Probabilities shown are risk-neutral, read off the smile (labeled "not a forecast").
   Past the quoted strikes the smile continues in a straight line (a quadratic implied P > 1).
+- 2026-12-02 (real Cboe file, 1:45 PM): the smile is a spread-weighted smoothing spline; a
+  quadratic could not follow a real same-day skew. The reader handles the real file's layout.
 - 2026-12-02 (critic review): vega and the volatility slider are labeled "trading-time", with the
   calendar-time equivalent shown; files are refused on early-close days (NYSE calendar), before the
   open, with no time on the Date line, or with conflicting repeated rows; a stale index level warns.

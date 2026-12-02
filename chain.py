@@ -22,6 +22,7 @@ from math import exp, log, sqrt
 
 import numpy as np
 import pandas as pd
+from scipy.interpolate import UnivariateSpline
 
 import clock
 from pricing import greeks, implied_vol, intrinsic, price
@@ -60,6 +61,29 @@ class Forward:
 
 
 @dataclass
+class Smile:
+    """The fitted volatility smile: vol(K) in trading-time convention.
+
+    Inside the range of the fitted quotes it is a cubic smoothing spline in k = ln(K/F); beyond
+    it, a straight line with the end slope. A curve extrapolated past the data bends and can
+    imply probabilities above 1 (an arbitrage); holding it flat would put a kink at the end.
+    """
+    F: float
+    k_lo: float
+    k_hi: float
+    curve: object                  # callable vol(k) with .derivative(), or None for a flat smile
+    level: float = 0.2             # the flat smile's volatility when there are too few quotes
+
+    def __call__(self, K) -> np.ndarray:
+        k = np.log(np.asarray(K, dtype=float) / self.F)
+        if self.curve is None:
+            return np.full(k.shape, self.level) if k.ndim else np.asarray(self.level)
+        k_in = np.clip(k, self.k_lo, self.k_hi)
+        slope = self.curve.derivative()(k_in)
+        return np.maximum(self.curve(k_in) + slope * (k - k_in), 0.01)
+
+
+@dataclass
 class Chain:
     """Same-day option chain ready for the app."""
     snapshot: Snapshot
@@ -71,7 +95,7 @@ class Chain:
     r_eff: float                  # the same rates restated per trading year, for use with T
     q_eff: float                  #   (clock.rate_in_trading_time)
     forward: Forward
-    smile: np.ndarray             # quadratic coefficients of vol in ln(K/F), highest power first
+    smile: Smile                  # the fitted volatility smile (a callable of strike)
     table: pd.DataFrame           # one row per option with iv, Greeks and flags
 
     @property
@@ -79,20 +103,8 @@ class Chain:
         return self.snapshot.spot
 
     def smile_vol(self, K) -> np.ndarray:
-        """Volatility from the fitted smile at strike(s) K (trading-time convention).
-
-        Beyond the lowest and highest quoted strikes the smile continues as a straight line with
-        its slope at the last strike. A quadratic extrapolated far past the data bends upward and
-        implies probabilities above 1 (an arbitrage); holding it flat would put a kink at the last
-        strike. The straight line keeps the implied distribution smooth (see tests).
-        """
-        F = self.forward.value
-        k = np.log(np.asarray(K, dtype=float) / F)
-        k_lo = np.log(float(self.table["strike"].min()) / F)
-        k_hi = np.log(float(self.table["strike"].max()) / F)
-        k_in = np.clip(k, k_lo, k_hi)
-        slope = np.polyval(np.polyder(self.smile), k_in)
-        return np.maximum(np.polyval(self.smile, k_in) + slope * (k - k_in), 0.01)
+        """Volatility from the fitted smile at strike(s) K (trading-time convention); see Smile."""
+        return self.smile(K)
 
     def strikes(self) -> list[float]:
         return sorted(self.table["strike"].unique().tolist())
@@ -132,10 +144,11 @@ def _number_after(label: str, text: str) -> float | None:
 
 
 def parse_quote_time(text: str) -> datetime:
-    """Parse Cboe's 'Date: November 5, 2026 at 10:00 AM EST' (time zone text is ignored; Cboe
-    reports US Eastern time)."""
-    m = re.search(r"Date:\s*([A-Za-z]+\.? \d{1,2}, \d{4})(?: at (\d{1,2}:\d{2}) ?([AaPp][Mm])?)?",
-                  text)
+    """Parse Cboe's 'Date: November 5, 2026 at 10:00 AM EST' or 'Date: December 2, 2026, 1:45 PM
+    EST' (time zone text is ignored; Cboe reports US Eastern time)."""
+    # Cboe has used both "November 5, 2026 at 10:00 AM EST" and "December 2, 2026, 1:45 PM EST"
+    m = re.search(r"Date:\s*([A-Za-z]+\.? \d{1,2}, \d{4})"
+                  r"(?:(?:,| at)\s*(\d{1,2}:\d{2})\s*([AaPp][Mm])?)?", text)
     if not m:
         raise QuoteFileError("No quote date found: the second line of a Cboe file starts with "
                              "'Date:'.")
@@ -172,7 +185,7 @@ def read_cboe(source) -> Snapshot:
         raise QuoteFileError("No index level found: the first line of a Cboe file has 'Last:'.")
     quote_time = parse_quote_time(head)
 
-    header_at = next((i for i, ln in enumerate(lines[:10]) if ln.startswith("Expiration Date")),
+    header_at = next((i for i, ln in enumerate(lines[:10]) if ln.lstrip('"').startswith("Expiration Date")),
                      None)
     if header_at is None:
         raise QuoteFileError("No column header found (a line starting with 'Expiration Date').")
@@ -298,21 +311,28 @@ def parity_forward(q: pd.DataFrame, spot: float, r: float, T: float, n: int = 10
 # 3. Implied volatility, Greeks and the smile
 # ---------------------------------------------------------------------------------------------
 
-def fit_smile(table: pd.DataFrame, F: float) -> np.ndarray:
-    """Quadratic smile, vol = a k^2 + b k + c with k = ln(K/F), fitted by weighted least squares
-    through out-of-the-money quotes (puts below F, calls above), as in Hull Ch. 20. Weight = 1 /
-    (half the bid-ask spread in volatility terms), so tight quotes count more."""
+def fit_smile(table: pd.DataFrame, F: float) -> Smile:
+    """Smile through the out-of-the-money quotes (puts below F, calls above), as in Hull Ch. 20.
+
+    A cubic smoothing spline of implied volatility in k = ln(K/F), weighted by 1 / (half the
+    bid-ask spread in volatility terms), so tight quotes count more. The smoothing allows the
+    weighted residuals a sum of squares of n/3: what quote mids scattered evenly inside their
+    spreads would give. Same-day smiles are too steep for a quadratic (on a real Dec 2, 2026
+    file a quadratic priced 7% of these quotes inside their spreads; this spline, 97%).
+    """
     otm = table[((table["kind"] == "put") & (table["strike"] < F)) |
                 ((table["kind"] == "call") & (table["strike"] >= F))]
-    otm = otm[otm["iv"].notna() & (otm["vega"] > 0)]
-    if len(otm) < 3:
+    otm = otm[otm["iv"].notna() & (otm["vega"] > 0)].sort_values("strike")
+    otm = otm.drop_duplicates("strike")
+    if len(otm) < 4:
         valid = table[table["iv"].notna()]
         level = float(valid["iv"].median()) if len(valid) else 0.2
-        return np.array([0.0, 0.0, level])
+        return Smile(F=F, k_lo=0.0, k_hi=0.0, curve=None, level=level)
     k = np.log(otm["strike"].to_numpy() / F)
     half_spread_vol = ((otm["ask"] - otm["bid"]) / 2 / otm["vega"]).to_numpy()
     w = 1.0 / np.maximum(half_spread_vol, 1e-4)
-    return np.polyfit(k, otm["iv"].to_numpy(), 2, w=np.sqrt(w))
+    curve = UnivariateSpline(k, otm["iv"].to_numpy(), w=w, k=3, s=len(k) / 3)
+    return Smile(F=F, k_lo=float(k[0]), k_hi=float(k[-1]), curve=curve)
 
 
 def build_chain(snap: Snapshot, r: float = 0.0375) -> Chain:
@@ -342,11 +362,11 @@ def build_chain(snap: Snapshot, r: float = 0.0375) -> Chain:
     q["time_value"] = q["mid"] - q["intrinsic"]
 
     smile = fit_smile(q, fwd.value)
-    q["smile_iv"] = np.maximum(np.polyval(smile, np.log(q["strike"] / fwd.value)), 0.01)
+    q["smile_iv"] = smile(q["strike"].to_numpy())
     fitted = [price(k, snap.spot, K, T, v, r_eff, qy) for k, K, v in
               zip(q["kind"], q["strike"], q["smile_iv"])]
     q["smile_price"] = fitted
-    usable = q["mid"].notna()
+    usable = q["iv"].notna()          # quotes the app prices (flagged ones never are)
     q["inside_spread"] = np.where(usable, (q["smile_price"] >= q["bid"] - 1e-9) &
                                   (q["smile_price"] <= q["ask"] + 1e-9), np.nan)
     q = q.sort_values(["strike", "kind"]).reset_index(drop=True)

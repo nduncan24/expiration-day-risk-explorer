@@ -77,7 +77,7 @@ repository or into AI tools.
 | Forward | Put-call parity on the 10 strikes nearest the index: F = K + e^(rT)(c − p), median | Hull eq. 17.3 |
 | Implied volatility | Solve Black-Scholes for each mid-quote (bisection with Newton steps); none if the price breaks a no-arbitrage bound | Hull Ch. 15, 17 |
 | Greeks | Closed forms with a dividend yield | Hull Table 19.6 |
-| Smile | Quadratic in ln(K/F), weighted least squares through out-of-the-money quotes, weight = 1 / half-spread in volatility; beyond the quoted strikes it continues in a straight line | Hull Ch. 20 |
+| Smile | Cubic smoothing spline in ln(K/F) through the out-of-the-money quotes, weight = 1 / half-spread in volatility, smoothed until the weighted residuals are about what mids scattered inside their spreads would give; beyond the quoted strikes it continues in a straight line. A quadratic (our first version) could not follow a real same-day skew: on a real Dec 2, 2026 file it priced 7% of out-of-the-money quotes inside their spreads, the spline 97% | Hull Ch. 20 |
 | Scenarios | Each strike keeps its implied volatility ("sticky strike"), optionally shifted | Hull Ch. 20 |
 | Payoff statistics | Exact: profit is linear between strikes, so it is evaluated at every strike plus the slope beyond the last | Hull Ch. 12 |
 | Risk-neutral chances | P(close above K) = −e^(rT) dC/dK, from a narrow call spread priced off the smile (Breeden-Litzenberger); equals N(d2) with a flat smile. Chance of a profit: the probability of the stretches between break-evens where profit is positive. Not forecasts | Hull Ch. 15, 20 |
@@ -100,7 +100,7 @@ the rate keeps rising); vega in \$ per trading-time volatility point.
 
 ## Tests
 
-Run `pytest`. Each test compares the code with a number checked independently (111 tests, plus
+Run `pytest`. Each test compares the code with a number checked independently (113 tests, plus
 app smoke tests where Streamlit is installed).
 
 | What is checked | Independent reference |
@@ -113,9 +113,9 @@ app smoke tests where Streamlit is installed).
 | Time convention | Price, delta, gamma and theta per minute are the same under trading-time and calendar-time T; volatility and vega differ by exactly √(525,600 / 98,280) = 2.3126 (hand arithmetic) |
 | No-arbitrage bounds | Hull Ch. 11 examples: call lower bound 3.71 (S0 = 20, K = 18, r = 10%, T = 1); put lower bound 2.01 (S0 = 37, K = 40, r = 5%, T = 0.5) |
 | Implied volatility | Round trip price → volatility → price; refuses prices outside no-arbitrage bounds |
-| Reading Cboe files | Values typed by hand from the sample file; a hand-built file with Cboe's Mid column and PM times; malformed files, monthly SPX, quotes after the close or before the open, a date with no time, an early-close day (NYSE's published calendar), repeated rows |
+| Reading Cboe files | Values typed by hand from the sample file; the layout of a real Cboe download (Dec 2, 2026: every field quoted, a comma before the time); a hand-built file with Cboe's Mid column and PM times; malformed files, monthly SPX, quotes after the close or before the open, a date with no time, an early-close day (NYSE's published calendar), repeated rows |
 | Forward | Recovers the generator's forward (7,680.13) within 0.05 points; exact on noise-free prices |
-| Implied volatilities and smile | Within what each bid-ask spread allows of the generator's true smile; the fitted smile within 0.002 everywhere; 100% of quotes priced inside the spread |
+| Implied volatilities and smile | Within what each bid-ask spread allows of the generator's true smile; the fitted smile within 0.002 everywhere; 100% of quotes priced inside the spread. A steep same-day skew with a kink at the money (shaped like the real Dec 2 file's): at least 90% inside the spreads and within 0.01 of the true smile near the money (the old quadratic fails this test) |
 | Greeks vs. the file | Agree with the file's Delta (within 0.01) and Gamma columns. On the sample those columns were written by our own generator with the same formulas, so this shows the app recovers the true Greeks from noisy bid-ask quotes; it does not check the formulas (the Hull and DerivaGem rows do) |
 | Risk-neutral chances | N(d2) computed with Python's standard library when the smile is flat (above a strike; a long call's profit = above its break-even; a put's = below); on the sample's skewed smile, two identities of the risk-neutral distribution: the area under P(close above x) equals the forward, and from K upward equals the call price grown at r; long + short chances add to 1 |
 | Payoffs and strategies | The professor's numbers: long call 405 at 17.65 → +\$235 at 425, break-even 422.65; long put 405 at 20 → +\$500 at 380, break-even 385; straddle, butterfly and iron condor maxima, minima and break-evens from the payoff-builder page |

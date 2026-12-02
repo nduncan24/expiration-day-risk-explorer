@@ -77,7 +77,9 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         "Index level matches the quotes",
         PASS if abs(gap) <= 2.0 else WARN,
         f"Index (the file's 'Last:') {c.spot:,.2f}; forward from the quotes {f.value:,.2f}: a gap "
-        f"of {gap:+.2f} points, read as a dividend yield of {c.q:.2%} a year.",
+        f"of {gap:+.2f} points, read as a dividend yield of {c.q:.2%} a year (over "
+        f"{c.minutes_left} minutes, a few tenths of a point of quote noise swings this figure "
+        f"widely; prices are unaffected, because they rest on the forward).",
         "Over a few hours interest and dividends move the forward only a fraction of a point away "
         "from the index. A gap of more than 2 points means the index level and the option quotes "
         "were probably taken at different moments; intrinsic value and scenarios then start from "
@@ -90,7 +92,8 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         "Smile fits the quotes",
         NA if np.isnan(share) else (PASS if share >= 0.9 else WARN),
         "No usable quotes." if np.isnan(share) else
-        f"{share:.0%} of {len(inside)} usable quotes are priced inside their bid-ask spread.",
+        f"{share:.0%} of {len(inside)} quotes with an implied volatility are priced inside their "
+        f"bid-ask spread.",
         "The market's own bid and ask: a fitted price inside them cannot be rejected by the data."))
 
     # 4. Our Greeks against the file's Delta and Gamma columns, when the file has them
@@ -120,7 +123,8 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         PASS if len(bad) == 0 else WARN,
         "Every quote is usable." if len(bad) == 0 else
         f"{len(bad)} of {len(t)} quotes are left out: " +
-        ", ".join(f"{n} {k}" for k, n in bad["flag"].value_counts().items()) + ".",
+        ", ".join(f"{n} {k}" for k, n in bad["flag"].value_counts().items()) +
+        f"; the nearest is {(bad['strike'] - f.value).abs().min():,.0f} points from the forward.",
         "Quotes with no bid, crossed or locked quotes, or prices outside no-arbitrage bounds get "
         "no implied volatility and are never used for a price."))
 

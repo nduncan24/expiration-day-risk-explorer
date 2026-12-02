@@ -18,6 +18,7 @@ import pytest
 
 import chain
 from chain import QuoteFileError, build_chain, parity_forward, read_cboe
+from pricing import price
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "data" / "spx_pseudo_0dte_quotes_2026-11-05.csv"
@@ -247,3 +248,54 @@ def test_exact_duplicate_rows_are_dropped_and_conflicting_ones_refused():
     clash = small_file(rows + [(7680, 11, 11.4, 9.6, 10)])
     with pytest.raises(QuoteFileError, match="7,680 call"):
         chain.same_day_quotes(read_cboe(clash))
+
+
+# ---- Real Cboe downloads (layout of a file downloaded Dec 2, 2026) ----------------------------
+
+def real_layout_file(rows, when="December 2, 2026, 1:45 PM EST", spot="7417.78"):
+    """A hand-built file in the layout of a real Cboe download (Dec 2, 2026): every field in
+    quotes, and a comma, not 'at', before the time. The real file itself is not committed
+    (Cboe's terms); its layout is typed here by hand."""
+    q = lambda *xs: ",".join(f'"{x}"' for x in xs)
+    lines = [q("S&P 500 INDEX (^SPX)", f"Last: {spot}", "Change: 13.58"),
+             q(f"Date: {when}", "Bid: 7416.44", "Ask: 7418.97", "Size: 1*1", "Volume: 0"),
+             q(*HEADER.split(","))]
+    for K, cb, ca, pb, pa in rows:
+        lines.append(q("Wed Dec 02 2026", f"SPXW261202C0{K}000", "0", "0", f"{cb:.2f}", f"{ca:.2f}",
+                       "0", "0", "0", "0", "0", f"{K}.00", f"SPXW261202P0{K}000", "0", "0",
+                       f"{pb:.2f}", f"{pa:.2f}", "0", "0", "0", "0", "0"))
+    return "\n".join(lines).encode()
+
+
+def test_reads_the_layout_of_a_real_cboe_download():
+    s = read_cboe(real_layout_file([(7420, 5.80, 5.90, 7.90, 8.00)]))
+    assert s.spot == 7417.78
+    assert s.quote_time == datetime(2026, 12, 2, 13, 45)     # 135 minutes before the close
+    assert not s.is_pseudo
+    q = chain.same_day_quotes(s)
+    assert set(q["strike"]) == {7420.0} and set(q["root"]) == {"SPXW"}
+
+
+def test_smile_follows_a_steep_same_day_skew():
+    # Known input: a same-day smile shaped like the real Dec 2, 2026 file's (about 6.5% at the
+    # money, over 20% 150 points below, with a kink at the money that no quadratic can follow).
+    # Quotes are priced from it with tight spreads; the fitted smile must price at least 90% of
+    # them inside their spreads and stay close to the true smile near the money.
+    S, F, minutes = 7418.0, 7418.0, 135
+    T = minutes / 98_280
+
+    def true_vol(K):
+        k = np.log(K / F)
+        return np.where(k < 0, 0.065 - 6 * k + 100 * k**2, 0.065 + 2.5 * k + 300 * k**2)
+
+    rows = []
+    for K in range(7250, 7525, 5):
+        v = float(true_vol(K))
+        c, p = (price(kind, S, K, T, v) for kind in ("call", "put"))
+        hc, hp = max(0.025, 0.02 * c), max(0.025, 0.02 * p)
+        rows.append((K, c - hc, c + hc, p - hp, p + hp))
+    ch = build_chain(read_cboe(real_layout_file(rows, spot=f"{S:.2f}")), r=0.0)
+    inside = ch.table["inside_spread"].dropna()
+    assert inside.mean() >= 0.9
+    near = np.arange(7380, 7460, 5.0)
+    assert np.max(np.abs(ch.smile_vol(near) - true_vol(near))) < 0.01

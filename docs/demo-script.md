@@ -117,11 +117,15 @@ market order would cost: buy at the ask, sell at the bid.
 the index: F = K + e^(rT)(c − p), median of the estimates (Hull eq. 17.3).
 
 **Why European and cash-settled matters.** No early exercise, so Black-Scholes applies; at 4:00 PM
-the option pays max(S − K, 0) × 100 in cash, and the app checks that the model value equals that
-payoff at the close.
+the option pays max(S − K, 0) × 100 in cash, and the app checks that the Black-Scholes value
+converges to that payoff just before the close.
 
-**What would change with real data?** Wider and noisier spreads, stale quotes, a less smooth smile.
-The Quotes & checks tab is built for that: parity forward, smile fit inside the spread, our Greeks
+**What would change with real data?** We ran a real Cboe download (Dec 2, 2026, 1:45 PM). It
+showed two layout differences the reader now handles, and a same-day skew far steeper than our
+first smile (a quadratic) could follow, so the smile became a spread-weighted spline: 97% of quotes
+priced inside their spreads. Our Greeks matched Cboe's own deltas within 0.02 for 96% of quotes,
+and our volatility, converted to calendar time, matched Cboe's IV column (14.6% vs. 14% at the
+money). The Quotes & checks tab is built for that: parity forward, smile fit inside the spread, our Greeks
 against the file's, and data-quality flags.
 
 **What does the app refuse, and why?** Files with no time on the Date line (it would not know
