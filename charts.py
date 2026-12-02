@@ -41,7 +41,7 @@ def _layout(fig: go.Figure, height: int = 420, title: str | None = None, **kw) -
     settings = dict(
         template="plotly_white", height=height, font=dict(family=FONT, size=13, color=INK),
         margin=dict(l=10, r=10, t=48 if title else 16, b=10), hovermode="x unified",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
+        legend=dict(orientation="h", yanchor="bottom", y=1.05, xanchor="left", x=0,
                     bgcolor="rgba(0,0,0,0)", font=dict(size=12)),
         hoverlabel=dict(font=dict(family=FONT, size=12)))
     if title:
@@ -59,7 +59,8 @@ def _vline(fig, x, text, color=GRAY, dash="dot", row=None, col=None, position="t
     fig.add_vline(x=x, line=dict(color=color, width=1.2, dash=dash), **kw)
     fig.add_annotation(x=x, y=1.0 if position == "top" else 0.0, yref="paper", text=text,
                        showarrow=False, yanchor="top" if position == "top" else "bottom",
-                       xanchor="left", xshift=4, font=dict(size=11, color=color),
+                       xanchor="left", xshift=4, yshift=-3 if position == "top" else 3,
+                       font=dict(size=11, color=color),
                        bgcolor="rgba(255,255,255,0.85)")
 
 
@@ -215,7 +216,7 @@ def surface3d(levels, minutes, Z, zlabel: str, fmt: str) -> go.Figure:
                               ticktext=[tlabels[i] for i in ticks], **axis),
                    zaxis=dict(title=zlabel, tickformat=fmt, **axis),
                    aspectmode="manual", aspectratio=dict(x=1.45, y=1.45, z=0.8),
-                   camera=dict(eye=dict(x=1.25, y=-1.35, z=0.7), center=dict(x=0, y=0, z=-0.1))))
+                   camera=dict(eye=dict(x=1.5, y=-1.6, z=0.85), center=dict(x=0, y=0, z=-0.12))))
     return fig
 
 

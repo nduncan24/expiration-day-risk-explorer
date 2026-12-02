@@ -108,6 +108,8 @@ def load_chain(raw: bytes, rate: float, name: str):
 
 @st.cache_data(show_spinner=False)
 def monte_carlo_checks(raw: bytes, rate: float, name: str, legs: tuple):
+    """The live checks (checks.run_checks) for a file and position, cached: the Monte Carlo run
+    takes a moment, and a rerun with the same inputs reuses it."""
     c = load_chain(raw, rate, name)
     pos = sc.Position([sc.Leg(*leg) for leg in legs])
     return checks.run_checks(c, pos)
@@ -254,7 +256,7 @@ badges = [
     else badge(f"UPLOADED · {snap.source}", "ok"),
     badge(f"SPX {spot:,.2f} · {snap.quote_time:%a %b} {snap.quote_time.day}, "
           f"{snap.quote_time:%Y} {clock.label(c.minutes_left)} ET"),
-    badge(f"{clock.minutes_label(c.minutes_left)} to the close"),
+    badge(f"{clock.minutes_label(c.minutes_left)} to the close".replace(" ", "&nbsp;")),
     badge("SPXW · European · cash-settled at the 4:00 PM close"),
 ]
 if is_scenario:
@@ -381,7 +383,8 @@ with tabs[0]:
             f"Value now **{usd(split['value'])}** = intrinsic value **{usd(split['intrinsic'])}** "
             f"(what it would pay if the index settled where it is now) + time value "
             f"**{usd(split['time_value'])}** (what the market pays for the chance of a move "
-            f"in the {clock.minutes_label(c.minutes_left)} left). At 4:00 PM the time value is zero."))
+            f"in the {clock.minutes_label(c.minutes_left).replace(' ', chr(160))} left). At "
+            "4:00 PM the time value is zero."))
         if len(pos.legs) == 1:
             leg = pos.legs[0]
             _, d2 = d1_d2(spot, leg.strike, clock.years(c.minutes_left), leg.iv, mkt.r_eff, mkt.q_eff)
@@ -547,7 +550,7 @@ with tabs[5]:
     t = c.table
     full = st.toggle("Show every strike and every column", value=False)
     if not full:
-        win = max(2.5 * em_now, 60.0)
+        win = max(em_now, 50.0)
         calls = t[t["kind"] == "call"].set_index("strike")
         puts = t[t["kind"] == "put"].set_index("strike")
         ks = [k_ for k_ in strikes if abs(k_ - spot) <= win]
@@ -569,10 +572,12 @@ with tabs[5]:
         st.dataframe(styled(wide, {
             "Call bid": "{:.2f}", "Call ask": "{:.2f}", "Call IV": "{:.2f}%", "Call Δ": "{:+.3f}",
             "Strike": "{:,.0f}", "Put bid": "{:.2f}", "Put ask": "{:.2f}", "Put IV": "{:.2f}%",
-            "Put Δ": "{:+.3f}"}, highlight=shade), hide_index=True, width="stretch", height=420)
+            "Put Δ": "{:+.3f}"}, highlight=shade), hide_index=True, width="stretch",
+            height=38 + 35 * len(wide))
         st.caption(md(
             f"Calls on the left, puts on the right, strikes within ±{win:,.0f} points of the index "
-            "(about 2.5 standard deviations). Amber rows: your position's strikes; blue: at the "
+            "(one standard deviation of the move to the close). Amber rows: your position's "
+            "strikes; blue: at the "
             "money. Bid and ask are observed; IV (trading-time) and Δ are ours, backed out of each "
             "mid-quote. A dash: no usable quote."))
     else:
