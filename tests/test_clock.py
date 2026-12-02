@@ -5,7 +5,7 @@ from datetime import datetime, time
 import pytest
 
 from clock import (MINUTES_PER_YEAR, clock_time, label, minutes_label, minutes_to_close,
-                   per_minute, years)
+                   per_minute, rate_from_trading_time, rate_in_trading_time, years)
 
 
 def test_session_constants():
@@ -53,3 +53,11 @@ def test_minutes_label():
 def test_per_minute():
     # A theta of -98,280 per year is -1 per trading minute
     assert per_minute(-98_280) == pytest.approx(-1.0)
+
+
+def test_interest_runs_on_the_calendar_clock():
+    # Hand arithmetic: 6 hours of interest at 3.75% a year is 0.0375 x 360 / 525,600. Restated per
+    # trading year, the rate times trading-time T must give exactly that.
+    r = 0.0375
+    assert rate_in_trading_time(r) * years(360) == pytest.approx(r * 360 / 525_600, rel=1e-12)
+    assert rate_from_trading_time(rate_in_trading_time(r)) == pytest.approx(r)

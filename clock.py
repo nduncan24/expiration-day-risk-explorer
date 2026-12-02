@@ -18,7 +18,8 @@ from datetime import datetime, time
 
 SESSION_MINUTES = 390          # 9:30 AM to 4:00 PM ET
 SESSIONS_PER_YEAR = 252
-MINUTES_PER_YEAR = SESSION_MINUTES * SESSIONS_PER_YEAR   # 98,280
+MINUTES_PER_YEAR = SESSION_MINUTES * SESSIONS_PER_YEAR   # 98,280 trading minutes
+CALENDAR_MINUTES_PER_YEAR = 365 * 24 * 60                 # 525,600 calendar minutes
 OPEN = time(9, 30)
 CLOSE = time(16, 0)
 
@@ -64,6 +65,23 @@ def minutes_label(minutes_left: float) -> str:
         return "at the close"
     h, mm = divmod(m, 60)
     return f"{h} h {mm} min" if h else f"{mm} min"
+
+
+def rate_in_trading_time(annual_rate: float) -> float:
+    """Restate an annual interest rate (or dividend yield) per TRADING year.
+
+    Interest accrues on the calendar clock, while T counts trading minutes. Within one session
+    every remaining minute is a real minute, so interest for m minutes is r x m / 525,600 calendar
+    minutes. Writing that as r_trading x T with T = m / 98,280 gives
+        r_trading = r x 98,280 / 525,600 (about 0.187 r).
+    Using the annual r directly with trading-time T would charge 5.3 times too much interest.
+    """
+    return annual_rate * MINUTES_PER_YEAR / CALENDAR_MINUTES_PER_YEAR
+
+
+def rate_from_trading_time(trading_rate: float) -> float:
+    """Inverse of rate_in_trading_time: back to an annual (calendar) rate."""
+    return trading_rate * CALENDAR_MINUTES_PER_YEAR / MINUTES_PER_YEAR
 
 
 def per_minute(annual_rate_of_change: float) -> float:
