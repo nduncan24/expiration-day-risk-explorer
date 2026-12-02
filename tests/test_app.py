@@ -50,3 +50,14 @@ def test_every_strategy_runs(app, strategy):
     assert not app.exception
     assert not app.error
     assert len(app.metric) == 11
+
+
+def test_a_short_position_colors_its_gains_the_same_on_both_cards(app):
+    # Critic finding (Dec 2): position value is already signed (a short is a liability), so a rise
+    # in it is a gain for long and short alike. After a 50-point drop a short call gains on both
+    # cards, and both must use the same color rule.
+    app.radio[0].set_value("short").run()
+    next(s for s in app.slider if s.label.startswith("Index move")).set_value(-50).run()
+    value, pnl = metric(app, "Position value"), metric(app, "Profit or loss")
+    assert value.delta == pnl.delta and value.delta.startswith("+")
+    assert value.proto.color == pnl.proto.color

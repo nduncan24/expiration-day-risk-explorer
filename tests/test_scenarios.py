@@ -84,12 +84,33 @@ def sample():
     return c, Market.from_chain(c)
 
 
-def test_value_at_the_close_equals_payoff(sample):
+def test_value_just_before_the_close_converges_to_the_payoff(sample):
+    # Limit (Hull Ch. 10). With a millionth of a trading minute left the Black-Scholes formula is
+    # still evaluated (at exactly 0 the code returns the payoff itself, which would prove nothing),
+    # so this compares the pricing formula with the separately written payoff rule. At the money
+    # the leftover time value is about 0.4 sigma sqrt(T) S x 100 = $0.16 a contract.
     c, mkt = sample
     pos = sc.build_strategy(c, "Iron condor", center=7680, width=20)
     levels = np.linspace(7600, 7760, 33)
-    at_close = sc.evaluate(pos, mkt, S=levels, minutes=0)["value"]
-    assert np.allclose(at_close, sc.payoff(pos, levels)["payoff"], atol=1e-9)
+    near_close = sc.evaluate(pos, mkt, S=levels, minutes=1e-6)["value"]
+    assert np.allclose(near_close, sc.payoff(pos, levels)["payoff"], atol=1.0)
+
+
+def test_value_split_into_intrinsic_and_time_value():
+    # Hand arithmetic. Index 7,700: a long 7,680 call is 20 points in the money, so its intrinsic
+    # value is 20 x $100 = $2,000 and its time value is the rest. A long 7,680 put is out of the
+    # money: intrinsic 0, all time value.
+    mkt = Market(spot=7700.0, minutes_left=120, r_eff=0.0, q_eff=0.0)
+    call = Position([leg("call", "long", 7680, 0.0, iv=0.16)])
+    s = sc.value_split(call, mkt)
+    assert s["intrinsic"] == pytest.approx(2000.0)
+    assert s["time_value"] == pytest.approx(s["value"] - 2000.0)
+    assert s["time_value"] > 0
+    put = Position([leg("put", "long", 7680, 0.0, iv=0.16)])
+    assert sc.value_split(put, mkt)["intrinsic"] == 0.0
+    # A short call has negative intrinsic value (a liability of $2,000)
+    short = Position([leg("call", "short", 7680, 0.0, iv=0.16)])
+    assert sc.value_split(short, mkt)["intrinsic"] == pytest.approx(-2000.0)
 
 
 def test_long_plus_short_is_nothing_at_any_time(sample):
@@ -241,7 +262,30 @@ def test_live_checks_pass_on_the_sample(sample):
     assert result["Quote quality"] == checks.WARN        # three far calls have no bid
     assert result["Position value = market mid-quotes"] == checks.PASS
     assert result["Monte Carlo agrees with Black-Scholes"] == checks.PASS
-    assert result["At 4:00 PM, value = payoff"] == checks.PASS
+    assert result["Index level matches the quotes"] == checks.PASS
+    assert result["Just before 4:00 PM, value = payoff"] == checks.PASS
+
+
+def test_live_checks_warn_when_the_index_level_is_stale(sample):
+    # Same quotes, but line 1 says the index is 7,685 instead of about 7,680: the checks must flag
+    # the 5-point gap instead of silently reading it as a dividend yield of about 280% a year.
+    from dataclasses import replace
+    c, _ = sample
+    stale = chain.build_chain(replace(c.snapshot, spot=7685.0))
+    result = {k.name: k for k in checks.run_checks(stale)}
+    assert result["Index level matches the quotes"].status == checks.WARN
+    assert "-4.85 points" in result["Index level matches the quotes"].result
+
+
+def test_live_checks_fail_when_the_model_does_not_return_the_quotes(sample):
+    # A position whose leg volatility is not the one backed out of its quote must fail the
+    # "value = mid-quotes" check, which shows the check can fail.
+    from dataclasses import replace
+    c, _ = sample
+    pos = sc.build_strategy(c, "Single option", center=7680)
+    wrong = Position([replace(pos.legs[0], iv=pos.legs[0].iv + 0.05)])
+    result = {k.name: k.status for k in checks.run_checks(c, wrong)}
+    assert result["Position value = market mid-quotes"] == checks.FAIL
 
 
 # ---- Regression: the presentation's numbers (same model, so NOT an independent check) -------

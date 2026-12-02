@@ -1,8 +1,8 @@
 # Demo script: Tuesday, Dec 8
 
 About 8 minutes plus questions; adjust to the time you are given. Every member presents (rubric
-criterion 6). The numbers below are from the sample snapshot at commit `ee8b11c`; if the app
-changes after the critic review, re-check them on screen before the demo.
+criterion 6). The numbers below are from the sample snapshot at commit `ee8b11c` and were unchanged by the
+critic-review fixes; re-check them on screen before the demo.
 
 Live app: https://expiration-day-risk-explorer.streamlit.app
 Backup: the same app run locally (`streamlit run app.py`) and screenshots of each tab.
@@ -31,7 +31,8 @@ What the rubric asks us to show, and where it happens below:
 4. **The cards, in plain English** (read the box under them):
    - Delta **+$50.27 per point**: the position gains about $50 if the S&P rises 1 point.
    - Gamma **+$5.37 per 10 points**: after a 10-point rise, that $50 becomes about $55.
-   - Theta **−$4.14 a minute** now, **−$34.93 a minute at 3:55 PM** if nothing moves.
+   - Theta: time is costing **$4.14 a minute** right now; by 3:55 PM that rate is **$34.93 a
+     minute** if nothing moves (a rate at that instant: the next minute costs a bit more still).
    - The quotes imply a one-standard-deviation move of **±74 points** by the close.
 5. **Price moves tab.** "Delta turns from a dial into a switch": 20 points either side of the
    strike, delta goes from 0.40 to 0.61 at 10:00 AM, but from 0.01 to 0.99 at 3:55 PM.
@@ -53,8 +54,9 @@ Pick **delta = +$50.27** (or the position value) and walk it back:
    - DerivaGem output to six decimals (price 2.400534, delta 0.521605, gamma 0.065544).
    - Finite differences of the price function (another method), put-call parity.
 5. **The live check on this position** (Quotes & checks tab): Monte Carlo with 200,000 paths gives
-   **$2,980.51 ± $9.77** against the formula's **$2,970**, 1.1 standard errors apart. A coding error
-   in either method would show up here.
+   **$2,980.51 ± $9.77** against the formula's **$2,970**, 1.1 standard errors apart. An error in
+   the pricing formula would show up here. It shares the inputs (rates, each leg's volatility), so
+   an error in those would not; the Hull and DerivaGem tests cover them.
 6. **What the tests cannot prove:** that Black-Scholes is the right model for a real 0DTE option.
    They show the code implements it correctly and reads the data correctly.
 
@@ -94,8 +96,14 @@ without bound as time runs out.
 
 **Why "trading-time" volatility?** Volatility happens while the market is open, so T counts trading
 minutes (390 a day, 252 days a year). Interest accrues on the calendar, so the rate is restated per
-trading year before it meets T. Prices and Greeks do not depend on the convention, because each
-quote's volatility is backed out with the same T; only the annualized volatility number does.
+trading year before it meets T. Price, delta, gamma and theta do not depend on the convention,
+because each quote's volatility is backed out with the same T. The annualized volatility and vega
+do: one trading-time point is √(525,600 / 98,280) ≈ 2.31 calendar-time points, so the app labels
+both "trading-time" and shows the calendar-time vega next to it. (Our own critic review caught that
+we had first claimed *all* Greeks were unaffected; we fixed the claim and added a test.)
+
+**16% looks low for a same-day option.** That is trading-time. On the usual calendar-time basis,
+like VIX1D, the same quote is 37.0%.
 
 **Why is the chance the call finishes in the money 54%, not 50%?** N(d2) with this strike's own
 volatility gives 50%. Reading the probability off the whole smile adds the skew: lower strikes have
@@ -115,6 +123,13 @@ payoff at the close.
 **What would change with real data?** Wider and noisier spreads, stale quotes, a less smooth smile.
 The Quotes & checks tab is built for that: parity forward, smile fit inside the spread, our Greeks
 against the file's, and data-quality flags.
+
+**What does the app refuse, and why?** Files with no time on the Date line (it would not know
+the time left), quotes from before the 9:30 AM open or after the 4:00 PM close, early-close days
+such as the day after Thanksgiving (NYSE's calendar: the market closes at 1:00 PM, and the clock
+assumes 4:00 PM), the same option quoted twice at different prices, and monthly AM-settled SPX.
+It warns, without refusing, when the index level on line 1 is more than 2 points from the
+quotes' forward.
 
 **Is the sample data real?** No. It is labeled as made-up everywhere; it exists so the tests can
 check the app against known inputs.

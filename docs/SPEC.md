@@ -170,7 +170,7 @@ in `data/` is listed in the README with source, date and terms.
 | Model | Black-Scholes-Merton with dividend yield (Hull Ch. 15 and 17); Greeks from Hull Table 19.6 |
 | Time | Trading minutes to the 4:00 PM close. T = minutes / (390 × 252) years. The quote's implied volatility is backed out with the same convention, so intraday prices and Greeks do not depend on the choice; only the annualized volatility shown does, and it is labeled. |
 | Forward | From put-call parity on the strikes nearest the money: c − p = e^(−rT)(F − K) |
-| Implied volatility | Solved from each mid-quote (Brent's method); none if the price breaks a no-arbitrage bound |
+| Implied volatility | Solved from each mid-quote (bisection with Newton steps; Brent's method in the first draft of this spec); none if the price breaks a no-arbitrage bound |
 | Scenarios | Each strike keeps its implied volatility (sticky strike) unless the user overrides it |
 | Units shown | Value in \$ per contract (× 100); delta per index point; gamma as delta change per 10 points; theta in \$ per minute; vega in \$ per volatility point |
 | Settlement | Cash, at the 4:00 PM closing index level; payoff = max(S − K, 0) or max(K − S, 0), × 100 |

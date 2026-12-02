@@ -69,7 +69,21 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         "Each strike gives F = K + e^(rT)(c − p) (Hull eq. 17.3) independently; they should "
         "agree within the bid-ask noise."))
 
-    # 2. Smile fit: a smooth smile should price most quotes inside their bid-ask spread
+    # 2. The index level on line 1 ("Last:") against the forward implied by the quotes. The
+    #    dividend yield is backed out of the gap, so a stale index level shows up only here: as an
+    #    absurd yield, and in intrinsic value and every scenario, which start from that level.
+    gap = f.value - c.spot
+    out.append(Check(
+        "Index level matches the quotes",
+        PASS if abs(gap) <= 2.0 else WARN,
+        f"Index (the file's 'Last:') {c.spot:,.2f}; forward from the quotes {f.value:,.2f}: a gap "
+        f"of {gap:+.2f} points, read as a dividend yield of {c.q:.2%} a year.",
+        "Over a few hours interest and dividends move the forward only a fraction of a point away "
+        "from the index. A gap of more than 2 points means the index level and the option quotes "
+        "were probably taken at different moments; intrinsic value and scenarios then start from "
+        "a stale level."))
+
+    # 3. Smile fit: a smooth smile should price most quotes inside their bid-ask spread
     inside = t["inside_spread"].dropna()
     share = float(inside.mean()) if len(inside) else np.nan
     out.append(Check(
@@ -79,7 +93,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         f"{share:.0%} of {len(inside)} usable quotes are priced inside their bid-ask spread.",
         "The market's own bid and ask: a fitted price inside them cannot be rejected by the data."))
 
-    # 3. Our Greeks against the file's Delta and Gamma columns, when the file has them
+    # 4. Our Greeks against the file's Delta and Gamma columns, when the file has them
     has = t["cboe_delta"].notna() & (t["cboe_delta"].abs() > 0) & t["delta"].notna()
     if has.sum() >= 5:
         d_err = (t.loc[has, "delta"] - t.loc[has, "cboe_delta"]).abs()
@@ -99,7 +113,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         out.append(Check("Greeks vs. the file's Delta and Gamma", NA,
                          "This file has no Delta and Gamma columns to compare with.", "—"))
 
-    # 4. Data quality
+    # 5. Data quality
     bad = t[t["flag"] != ""]
     out.append(Check(
         "Quote quality",
@@ -114,7 +128,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         return out
     mkt = Market.from_chain(c)
 
-    # 5. Model value now equals the market's mid-quotes (each leg's volatility comes from its mid)
+    # 6. Model value now equals the market's mid-quotes (each leg's volatility comes from its mid)
     model_now = evaluate(pos, mkt)["value"]
     market_now = 0.0
     for leg in pos.legs:
@@ -127,7 +141,7 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         "Observed prices: each leg's volatility is backed out of its own mid-quote, so the model "
         "must give back that quote."))
 
-    # 6. Monte Carlo: a different method must agree with the closed form within its error
+    # 7. Monte Carlo: a different method must agree with the closed form within its error
     mc, se = monte_carlo_value(pos, mkt)
     z = abs(mc - model_now) / se if se > 0 else 0.0
     out.append(Check(
@@ -135,15 +149,21 @@ def run_checks(c, pos: Position | None = None) -> list[Check]:
         PASS if z <= 3 else WARN,
         f"Simulation ${mc:,.2f} ± ${se:,.2f} (200,000 paths) vs. formula ${model_now:,.2f}: "
         f"{z:.1f} standard errors apart.",
-        "Another method (Hull Ch. 21, course Module 10): it shares the model's assumptions but "
-        "not its formula, so a coding error in either would show up here."))
+        "Another method (Hull Ch. 21, course Module 10): it shares the model's assumptions and "
+        "inputs (rates, dividend yield, each leg's volatility) but not its formula, so an error "
+        "in the pricing formula would show up here; an error in those inputs would not."))
 
-    # 7. At the close, the model value must equal the payoff
-    at_close = evaluate(pos, mkt, minutes=0)["value"]
+    # 8. A limit: just before the close the Black-Scholes value must converge to the payoff
+    #    (a millionth of a trading minute left, so the formula itself is evaluated, not skipped)
+    tiny = 1e-6
+    near_close = evaluate(pos, mkt, minutes=tiny)["value"]
     pay = float(payoff(pos, [mkt.spot])["payoff"][0])
+    tol = 1.0 * sum(abs(leg.contracts) for leg in pos.legs)
     out.append(Check(
-        "At 4:00 PM, value = payoff",
-        PASS if abs(at_close - pay) < 1e-6 else FAIL,
-        f"Model value at the close ${at_close:,.2f}; payoff formula ${pay:,.2f} (index unchanged).",
-        "A limit: with no time left an option is worth exactly its payoff (Hull Ch. 10)."))
+        "Just before 4:00 PM, value = payoff",
+        PASS if abs(near_close - pay) <= tol else FAIL,
+        f"Black-Scholes value with a millionth of a minute left ${near_close:,.2f}; payoff at "
+        f"today's index ${pay:,.2f}.",
+        "A limit (Hull Ch. 10): as time runs out an option's value must converge to its payoff. "
+        "The two sides are computed separately, by the pricing formula and by the payoff rule."))
     return out

@@ -85,17 +85,22 @@ repository or into AI tools.
 
 **Time.** Volatility runs on the trading clock: T = minutes to the close / (390 × 252) years, so
 "3:45 PM" means T = 15 / 98,280. Interest runs on the calendar clock, so annual rates are restated
-per trading year (× 98,280 / 525,600) before they are combined with T. Prices and Greeks do not
-depend on the convention, because each quote's volatility is backed out with the same T; only the
-annualized volatility figure does, and the app labels it "trading-time".
+per trading year (× 98,280 / 525,600) before they are combined with T. Price, delta, gamma and
+theta do not depend on the convention, because each quote's volatility is backed out with the same
+T. Two things do: the annualized volatility figure and vega, which is per point of it. One
+trading-time point is √(525,600 / 98,280) ≈ 2.31 points of the usual calendar-time volatility (the
+basis of VIX1D and most quote screens): the sample's at-the-money 16.0% is 37.0% calendar-time,
+and vega per calendar point is 2.31 times smaller. The app labels both "trading-time" and shows the
+calendar-time equivalent next to vega (`tests/test_greeks.py` checks all of this).
 
 **Units on screen.** Prices per index point (one SPX contract = \$100 × the index); position values
 in dollars; delta in \$ per index point; gamma as the change in \$ delta per 10 points; theta in
-\$ per trading minute; vega in \$ per volatility point.
+\$ per trading minute (a rate at that instant: near the close the next minute costs more, because
+the rate keeps rising); vega in \$ per trading-time volatility point.
 
 ## Tests
 
-Run `pytest`. Each test compares the code with a number checked independently (102 tests, plus
+Run `pytest`. Each test compares the code with a number checked independently (111 tests, plus
 app smoke tests where Streamlit is installed).
 
 | What is checked | Independent reference |
@@ -104,17 +109,20 @@ app smoke tests where Streamlit is installed).
 | Delta, theta, gamma, vega | Hull Examples 19.1 (0.522), 19.2 (−4.31 a year), 19.4 (0.066), 19.6 (12.1), pp. 423–436 |
 | All Greeks to six decimals | DerivaGem 4.00a output for the same option (from the course's Ch. 19 slides): price 2.400534, delta 0.521605, gamma 0.065544, vega 0.121055, rho 0.08907. DerivaGem uses T = 20/52 exactly; the price agrees within 0.00001, consistent with DerivaGem's approximation of N(x) |
 | Greeks | Finite differences of the price function (another method) |
-| Identities and limits | Put-call parity with a dividend yield; put delta = call delta − e^(−qT); value = intrinsic at 4:00 PM; ¼ of the time → ½ the value, 2× gamma and theta at the money |
+| Identities and limits | Put-call parity with a dividend yield; put delta = call delta − e^(−qT); the formula converges to the payoff just before 4:00 PM; ¼ of the time → ½ the value, 2× gamma and theta at the money |
+| Time convention | Price, delta, gamma and theta per minute are the same under trading-time and calendar-time T; volatility and vega differ by exactly √(525,600 / 98,280) = 2.3126 (hand arithmetic) |
+| No-arbitrage bounds | Hull Ch. 11 examples: call lower bound 3.71 (S0 = 20, K = 18, r = 10%, T = 1); put lower bound 2.01 (S0 = 37, K = 40, r = 5%, T = 0.5) |
 | Implied volatility | Round trip price → volatility → price; refuses prices outside no-arbitrage bounds |
-| Reading Cboe files | Values typed by hand from the sample file; a hand-built file with Cboe's Mid column and PM times; malformed files, monthly SPX, quotes after the close |
+| Reading Cboe files | Values typed by hand from the sample file; a hand-built file with Cboe's Mid column and PM times; malformed files, monthly SPX, quotes after the close or before the open, a date with no time, an early-close day (NYSE's published calendar), repeated rows |
 | Forward | Recovers the generator's forward (7,680.13) within 0.05 points; exact on noise-free prices |
 | Implied volatilities and smile | Within what each bid-ask spread allows of the generator's true smile; the fitted smile within 0.002 everywhere; 100% of quotes priced inside the spread |
-| Greeks vs. the file | Agree with the file's Delta (within 0.01) and Gamma columns |
+| Greeks vs. the file | Agree with the file's Delta (within 0.01) and Gamma columns. On the sample those columns were written by our own generator with the same formulas, so this shows the app recovers the true Greeks from noisy bid-ask quotes; it does not check the formulas (the Hull and DerivaGem rows do) |
 | Risk-neutral chances | N(d2) computed with Python's standard library when the smile is flat (above a strike; a long call's profit = above its break-even; a put's = below); on the sample's skewed smile, two identities of the risk-neutral distribution: the area under P(close above x) equals the forward, and from K upward equals the call price grown at r; long + short chances add to 1 |
 | Payoffs and strategies | The professor's numbers: long call 405 at 17.65 → +\$235 at 425, break-even 422.65; long put 405 at 20 → +\$500 at 380, break-even 385; straddle, butterfly and iron condor maxima, minima and break-evens from the payoff-builder page |
 | Positions | Long + short = 0 at any level and time; spread Greeks = sum of leg Greeks; paying the spread costs half the spread per leg (Hull problem 10.27) |
 | Monte Carlo | Agrees with the closed form within 4 standard errors for a single option, an iron condor and a butterfly |
-| Live checks | All pass on the sample (one expected warning: three far calls have no bid) |
+| Live checks | All pass on the sample (one expected warning: three far calls have no bid); a stale index level triggers a warning, and a wrong leg volatility fails the "value = mid-quotes" check |
+| Intrinsic and time value | Hand arithmetic: index 7,700, long 7,680 call → intrinsic \$2,000; put → 0; short call → −\$2,000 |
 | App | The page runs for every strategy and shows the sample's mid-quote value (`tests/test_app.py`) |
 | Regression (not independent) | Our presentation's numbers (\$3,410 call at 9:30, theta −\$4 and −\$39 a minute, delta 0.41 → 0.59 vs. 0.08 → 0.92), computed with this same model |
 
@@ -143,7 +151,8 @@ To rebuild the sample file: `python data/make_pseudo_quotes.py` (it writes the s
 - **One snapshot.** Scenarios show what the model implies, not what the market will quote later.
 - **Data.** The default file is made-up; its numbers illustrate the method and say nothing about the
   market. Delayed quotes can be stale. The risk-free rate is an assumption.
-- **Scope.** Same-day SPXW options only: no monthly AM-settled SPX, no early-close days, no
+- **Scope.** Same-day SPXW options only: no monthly AM-settled SPX, no early-close days (files from
+  them are refused, using NYSE's published calendar through 2028), no quotes from before the open, no
   positions held overnight, no early exercise (SPX is European).
 - **Not advice.** For teaching, not trading.
 

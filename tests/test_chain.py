@@ -213,3 +213,37 @@ def test_bad_quotes_are_flagged_not_priced():
     assert t.loc[("put", 7680), "flag"] == "no bid"
     assert np.isnan(t.loc[("call", 7600), "iv"]) and np.isnan(t.loc[("put", 7680), "iv"])
     assert np.isfinite(t.loc[("call", 7640), "iv"])
+
+
+# ---- Session hours and duplicate rows (critic findings, Dec 2) -------------------------------
+
+def test_rejects_a_date_line_without_a_time():
+    # Without a time the app cannot know how many minutes are left, so it must not assume 390
+    raw = small_file([(7680, 10, 10.4, 9.6, 10)], when="November 5, 2026")
+    with pytest.raises(QuoteFileError, match="no time of day"):
+        read_cboe(raw)
+
+
+def test_rejects_quotes_taken_before_the_open():
+    raw = small_file([(7680, 10, 10.4, 9.6, 10)], when="November 5, 2026 at 8:00 AM EST")
+    with pytest.raises(QuoteFileError, match="before the 9:30 AM open"):
+        chain.same_day_quotes(read_cboe(raw))
+
+
+def test_rejects_an_early_close_day():
+    # NYSE's published calendar: Friday, November 27, 2026 closes at 1:00 PM. At noon that day only
+    # 60 minutes are left, not the 240 a 4:00 PM close would give, so the file is refused.
+    raw = (small_file([(7680, 10, 10.4, 9.6, 10)], when="November 27, 2026 at 12:00 PM EST")
+           .replace(b"Thu Nov 05 2026", b"Fri Nov 27 2026").replace(b"261105", b"261127"))
+    with pytest.raises(QuoteFileError, match="early-close day"):
+        chain.same_day_quotes(read_cboe(raw))
+
+
+def test_exact_duplicate_rows_are_dropped_and_conflicting_ones_refused():
+    rows = [(7670, 15, 15.4, 5.6, 6.0), (7680, 10, 10.4, 9.6, 10), (7690, 6, 6.4, 15.6, 16)]
+    same = small_file(rows + [rows[1]])
+    q = chain.same_day_quotes(read_cboe(same))
+    assert len(q) == 6                                   # 3 strikes x call and put, no repeats
+    clash = small_file(rows + [(7680, 11, 11.4, 9.6, 10)])
+    with pytest.raises(QuoteFileError, match="7,680 call"):
+        chain.same_day_quotes(read_cboe(clash))

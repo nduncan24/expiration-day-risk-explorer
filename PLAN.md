@@ -5,8 +5,8 @@ the last one stopped. Keep it short; replace old content instead of adding to it
 
 ## Current goal
 Ship the Expiration-Day Risk Explorer described in `docs/SPEC.md` for the Dec 8 demo. Built,
-tested, deployed (https://expiration-day-risk-explorer.streamlit.app) and reviewed by screenshot;
-next, the critic review and the team's own commits.
+tested, deployed (https://expiration-day-risk-explorer.streamlit.app), reviewed by screenshot and by
+the critic (Dec 2, all 7 findings fixed with tests); next, the team's own commits.
 
 ## Decisions so far
 - 2026-12-02: Topic from the instructor: expiration-day risk explorer (real quotes → Greeks →
@@ -20,9 +20,12 @@ next, the critic review and the team's own commits.
 - 2026-12-02: Strategies: single, vertical, straddle, strangle, iron condor, butterfly (stretch S1 done).
 - 2026-12-02: Probabilities shown are risk-neutral, read off the smile (labeled "not a forecast").
   Past the quoted strikes the smile continues in a straight line (a quadratic implied P > 1).
+- 2026-12-02 (critic review): vega and the volatility slider are labeled "trading-time", with the
+  calendar-time equivalent shown; files are refused on early-close days (NYSE calendar), before the
+  open, with no time on the Date line, or with conflicting repeated rows; a stale index level warns.
 
 ## Next steps
-1. Critic review in a fresh session (Nik, in VS Code); log findings and fixes in `AI_LOG.md`.
+1. Nik's own commit: the critic findings and their fixes in `AI_LOG.md` section 2.
 2. Teammates' own commits (see `docs/SPEC.md` section 11); examiner practice; rehearse
    `docs/demo-script.md`; backup screenshots of each tab just before the demo.
 3. Stretch, if time allows: live delayed quotes (S3), several snapshots in one day (S2).

@@ -8,13 +8,16 @@ year has 252 sessions, so
 
 Why this choice: the market only moves while it is open, so a minute of trading carries the same
 risk all day. The implied volatility is backed out of each quote with this same T, so the
-option's price and its Greeks do not depend on the convention; only the annualized volatility
-number does (it is labeled "trading-time volatility" in the app). See README, Method.
+option's price, delta, gamma and theta do not depend on the convention. Two things do: the
+annualized volatility number and vega, which is per point of that volatility. One trading-time
+point equals about 2.31 points of the usual calendar-time volatility (see calendar_vol). The app
+labels both "trading-time". See README, Method.
 No Streamlit code here.
 """
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import date, datetime, time
+from math import sqrt
 
 SESSION_MINUTES = 390          # 9:30 AM to 4:00 PM ET
 SESSIONS_PER_YEAR = 252
@@ -22,6 +25,20 @@ MINUTES_PER_YEAR = SESSION_MINUTES * SESSIONS_PER_YEAR   # 98,280 trading minute
 CALENDAR_MINUTES_PER_YEAR = 365 * 24 * 60                 # 525,600 calendar minutes
 OPEN = time(9, 30)
 CLOSE = time(16, 0)
+
+# Days the stock market closes early, at 1:00 PM ET (index options at 1:15 PM). The app's clock
+# assumes a 4:00 PM close, so files from these days are refused. Source: NYSE Group holiday and
+# early-closings calendars (press releases of Nov 2024 and Dec 2025); extend as NYSE adds years.
+EARLY_CLOSES = frozenset({
+    date(2025, 7, 3), date(2025, 11, 28), date(2025, 12, 24),
+    date(2026, 11, 27), date(2026, 12, 24),
+    date(2027, 11, 26),
+    date(2028, 7, 3), date(2028, 11, 24),
+})
+
+# sigma_calendar^2 x (m / 525,600) = sigma_trading^2 x (m / 98,280) for the same m minutes left,
+# so one trading-time volatility point is sqrt(525,600 / 98,280), about 2.31, calendar points.
+VOL_TO_CALENDAR = sqrt(525_600 / 98_280)
 
 
 def _minute_of_day(t: time) -> int:
@@ -65,6 +82,13 @@ def minutes_label(minutes_left: float) -> str:
         return "at the close"
     h, mm = divmod(m, 60)
     return f"{h} h {mm} min" if h else f"{mm} min"
+
+
+def calendar_vol(trading_vol: float) -> float:
+    """The same volatility on the usual calendar-time basis (as VIX1D and most quote screens
+    use): trading-time volatility x sqrt(525,600 / 98,280). Vega per trading-time point is the
+    same factor larger than vega per calendar point; price, delta, gamma and theta are the same."""
+    return trading_vol * VOL_TO_CALENDAR
 
 
 def rate_in_trading_time(annual_rate: float) -> float:

@@ -213,10 +213,12 @@ with st.sidebar:
                                     format_func=clock.label, key=f"scen_minutes_{c.minutes_left}",
                                     help="Let the clock run to any time before the 4:00 PM close.")
     with st.expander("Volatility scenario"):
-        vol_shift = st.slider("Shift every strike's implied volatility (points)", -10.0, 10.0, 0.0,
-                              0.5, key="vol_shift",
+        vol_shift = st.slider("Shift every strike's trading-time implied volatility (points)",
+                              -10.0, 10.0, 0.0, 0.5, key="vol_shift",
                               help="0 keeps each strike's volatility from the quotes ('sticky "
-                                   "strike'). +2 means 16% becomes 18%.") / 100
+                                   "strike'). +2 means 16% becomes 18% on the trading-time basis "
+                                   "the app uses, about +4.6 points of the usual calendar-time "
+                                   "volatility.") / 100
     st.button("Reset scenario", on_click=reset_scenario, width="stretch")
 
 # ---------------------------------------------------------------------------------------------
@@ -299,8 +301,8 @@ def line(col: str, scale: float = 1.0) -> list[float]:
 k = st.columns(6)
 k[0].metric("Position value", usd(show["value"]), delta_txt("value"), border=True,
             chart_data=line("value"), chart_type="area",
-            delta_color="normal" if pos.net_premium >= 0 else "inverse",
-            help="What the position is worth (positive = an asset, negative = a liability).")
+            help="What the position is worth (positive = an asset, negative = a liability). A "
+                 "rise is a gain whether you are long or short.")
 k[1].metric("Profit or loss", usd(show["pnl"], sign=True), delta_txt("pnl"), border=True,
             chart_data=line("pnl"), chart_type="area",
             help="Value minus the premium paid (or plus the premium received).")
@@ -320,8 +322,9 @@ k[4].metric("Theta · $ per minute", usd(show["theta_per_min"], 2, sign=True),
 k[5].metric("Vega · $ per vol point", usd(show["vega_per_pt"], 0, sign=True),
             delta_txt("vega_per_pt"), border=True, delta_color="off",
             chart_data=line("vega_per_pt"), chart_type="line",
-            help="How much the position gains if implied volatility rises by one point "
-                 "(e.g. 16% to 17%).")
+            help="How much the position gains if trading-time implied volatility rises by one "
+                 "point (e.g. 16% to 17%). One trading-time point is about 2.3 points of the usual "
+                 "calendar-time volatility, so per calendar point vega is about 2.3 times smaller.")
 
 # ---- Plain-English read-out ---------------------------------------------------------------
 late = sc.evaluate(pos, mkt, S=scen_level, minutes=min(5, scen_minutes), vol_shift=vol_shift)
@@ -332,12 +335,16 @@ with st.container(border=True):
         f"{'gains' if g['delta'] >= 0 else 'loses'} about {usd(abs(g['delta']), 2)}. "
         f"After a 10-point rise that sensitivity would change by about {usd(abs(g['gamma']) * 10, 2)} "
         f"({'gamma works for you' if g['gamma'] > 0 else 'gamma works against you' if g['gamma'] < 0 else 'no gamma'}).",
-        f"**Time.** If nothing moves, one minute "
-        f"{'costs' if g['theta_per_min'] < 0 else 'earns'} about {usd(abs(g['theta_per_min']), 2)}"
-        + (f"; at 3:55 PM it would be {usd(abs(late['theta_per_min']), 2)} a minute."
-           if scen_minutes > 5 else "."),
-        f"**Volatility.** One point more implied volatility is worth "
-        f"{usd(g['vega_per_pt'], 0, sign=True)}.",
+        f"**Time.** If nothing moves, time is "
+        f"{'costing' if g['theta_per_min'] < 0 else 'earning'} the position about "
+        f"{usd(abs(g['theta_per_min']), 2)} a minute right now"
+        + (f"; by 3:55 PM that rate would be {usd(abs(late['theta_per_min']), 2)} a minute, and "
+           "it keeps rising minute by minute."
+           if scen_minutes > 5 else ", and the rate keeps rising minute by minute."),
+        f"**Volatility.** One point more trading-time implied volatility is worth "
+        f"{usd(g['vega_per_pt'], 0, sign=True)}; per point of the usual calendar-time volatility, "
+        f"{usd(g['vega_per_pt'] / clock.VOL_TO_CALENDAR, 0, sign=True)} (at the money, "
+        f"{atm_iv:.1%} trading-time is {clock.calendar_vol(atm_iv):.1%} calendar-time).",
         f"**The market's range.** The quotes imply a one-standard-deviation move of "
         f"±{em_now:,.0f} points (±{em_now / spot:.2%}) by the close: about "
         f"{spot - em_now:,.0f} to {spot + em_now:,.0f}.",
@@ -614,7 +621,7 @@ Only SPXW options that expire on the quote date are used: European, cash-settled
 
 **Implied volatility and Greeks.** Black-Scholes-Merton with a dividend yield (Hull eqs. 17.4–17.5); implied volatility solved from each mid-quote; Greeks from Hull Table 19.6. Quotes with no bid, crossed quotes or prices outside no-arbitrage bounds are flagged and never priced.
 
-**Time.** Volatility runs on the trading clock: T = minutes to the close ÷ (390 × 252). Interest runs on the calendar clock, so rates are restated per trading year (× 98,280 / 525,600). Prices and Greeks do not depend on this choice, because each quote's volatility is backed out with the same T; only the annualized volatility figure does, and it is labeled "trading-time".
+**Time.** Volatility runs on the trading clock: T = minutes to the close ÷ (390 × 252). Interest runs on the calendar clock, so rates are restated per trading year (× 98,280 / 525,600). Price, delta, gamma and theta do not depend on this choice, because each quote's volatility is backed out with the same T. Two things do: the annualized volatility figure and vega, which is per point of it. One trading-time point is √(525,600 / 98,280) ≈ 2.31 points of the usual calendar-time volatility, so both are labeled "trading-time".
 
 **Scenarios (modeled).** Each strike keeps its own implied volatility as the index moves and time passes ("sticky strike", Hull Ch. 20), shifted only if you set a volatility scenario. Risk-free rate: {rate:.2%} a year (an assumption you can change).
 

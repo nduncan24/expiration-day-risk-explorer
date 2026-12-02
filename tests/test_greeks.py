@@ -10,6 +10,7 @@ from math import exp
 import numpy as np
 import pytest
 
+import clock
 from pricing import greeks, implied_vol, intrinsic, no_arbitrage_bounds, price
 
 # Hull, Options, Futures, and Other Derivatives (11th ed.), Examples 19.1, 19.2, 19.4 and 19.6:
@@ -198,3 +199,38 @@ def test_no_arbitrage_bounds_are_ordered():
 def test_invalid_inputs_raise(bad):
     with pytest.raises(ValueError):
         price(**bad)
+
+
+# ---- Time convention: what depends on it and what does not (critic finding, Dec 2) ----------
+
+def test_price_delta_gamma_theta_do_not_depend_on_the_time_convention_but_vega_does():
+    # The same quote priced two ways: trading time (T = m / 98,280, rate restated per trading
+    # year) and calendar time (T = m / 525,600, annual rate). Backing out volatility with each T
+    # gives the same price, delta and gamma, and the same theta per minute. Vega is per point of
+    # a volatility that is sqrt(525,600 / 98,280) = 2.3126 (hand arithmetic) times larger.
+    m, S, K, r, q = 360, 7680.0, 7680.0, 0.0375, 0.012
+    T_tr, T_cal = m / 98_280, m / 525_600
+    r_tr, q_tr = r * 98_280 / 525_600, q * 98_280 / 525_600
+    target = 29.70
+    vol_tr = implied_vol("call", target, S, K, T_tr, r_tr, q_tr)
+    vol_cal = implied_vol("call", target, S, K, T_cal, r, q)
+    assert vol_cal / vol_tr == pytest.approx(2.3126, abs=1e-4)
+    assert clock.calendar_vol(vol_tr) == pytest.approx(vol_cal, rel=1e-6)
+    a = greeks("call", S, K, T_tr, vol_tr, r_tr, q_tr)
+    b = greeks("call", S, K, T_cal, vol_cal, r, q)
+    for name in ("price", "delta", "gamma"):
+        assert a[name] == pytest.approx(b[name], rel=1e-6)
+    assert a["theta"] / 98_280 == pytest.approx(b["theta"] / 525_600, rel=1e-6)   # per minute
+    assert a["vega"] / b["vega"] == pytest.approx(2.3126, abs=1e-4)
+
+
+def test_no_arbitrage_bound_values_match_hull():
+    # Hull Ch. 11 examples: a call with S0 = 20, K = 18, r = 10%, T = 1 has lower bound
+    # 20 - 18 e^{-0.1} = 3.71; a put with S0 = 37, K = 40, r = 5%, T = 0.5 has lower bound
+    # 40 e^{-0.025} - 37 = 2.01. Upper bounds: S0 for a call, K e^{-rT} for a European put.
+    lo, hi = no_arbitrage_bounds("call", 20.0, 18.0, 1.0, 0.10)
+    assert (round(lo, 2), hi) == (3.71, 20.0)
+    lo, hi = no_arbitrage_bounds("put", 37.0, 40.0, 0.5, 0.05)
+    assert (round(lo, 2), round(hi, 2)) == (2.01, 39.01)
+    # With a dividend yield the stock term is S0 e^{-qT}: an out-of-the-money call's bound is 0
+    assert no_arbitrage_bounds("call", 100.0, 120.0, 1.0, 0.05, 0.02)[0] == 0.0

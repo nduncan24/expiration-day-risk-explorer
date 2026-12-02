@@ -148,15 +148,16 @@ def parse_quote_time(text: str) -> datetime:
             continue
     else:
         raise QuoteFileError(f"Cannot read the quote date '{m.group(1)}'.")
-    if m.group(2):
-        hh, mm = (int(x) for x in m.group(2).split(":"))
-        ampm = (m.group(3) or "").upper()
-        if ampm == "PM" and hh != 12:
-            hh += 12
-        if ampm == "AM" and hh == 12:
-            hh = 0
-        day = day.replace(hour=hh, minute=mm)
-    return day
+    if not m.group(2):
+        raise QuoteFileError("The 'Date:' line has no time of day (e.g. 'at 10:00 AM'), so the time "
+                             "left to the 4:00 PM close is unknown.")
+    hh, mm = (int(x) for x in m.group(2).split(":"))
+    ampm = (m.group(3) or "").upper()
+    if ampm == "PM" and hh != 12:
+        hh += 12
+    if ampm == "AM" and hh == 12:
+        hh = 0
+    return day.replace(hour=hh, minute=mm)
 
 
 def read_cboe(source) -> Snapshot:
@@ -225,7 +226,8 @@ def expiration_summary(snap: Snapshot) -> pd.DataFrame:
 
 def same_day_quotes(snap: Snapshot) -> pd.DataFrame:
     """SPXW options expiring on the quote date (PM-settled at the close). Raises QuoteFileError,
-    with a reason, when there are none or when the session is already over."""
+    with a reason, when there are none, on an early-close day, before the open, after the close,
+    or when the same option is quoted twice at different prices (exact repeats are dropped)."""
     today = snap.quote_time.date()
     q = snap.quotes
     same = q[(q["expiration"] == today) & (q["root"] == "SPXW")]
@@ -234,9 +236,23 @@ def same_day_quotes(snap: Snapshot) -> pd.DataFrame:
         hint = (f" Options expiring today have root(s) {roots}; only PM-settled SPXW options are "
                 "supported." if roots else "")
         raise QuoteFileError(f"No SPXW options expire on the quote date, {today:%b %d, %Y}." + hint)
+    taken = f"{snap.quote_time:%I:%M %p}".lstrip("0")
+    if today in clock.EARLY_CLOSES:
+        raise QuoteFileError(f"{today:%b %d, %Y} is an early-close day (the market closes at "
+                             "1:00 PM), and the app's clock assumes the regular 4:00 PM close.")
+    if snap.quote_time.time() < clock.OPEN:
+        raise QuoteFileError(f"The quotes were taken at {taken}, before the 9:30 AM open. The app "
+                             "needs quotes from the regular session.")
     if clock.minutes_to_close(snap.quote_time) == 0:
-        raise QuoteFileError(f"The quotes were taken at {snap.quote_time:%I:%M %p}, after the 4:00 PM "
-                             "close: today's options have already settled.")
+        raise QuoteFileError(f"The quotes were taken at {taken}, after the 4:00 PM close: today's "
+                             "options have already settled.")
+    same = same.drop_duplicates()
+    repeated = same[same.duplicated(["kind", "strike"], keep=False)]
+    if not repeated.empty:
+        ks = ", ".join(f"{k:,.0f} {t}" for k, t in
+                       repeated[["strike", "kind"]].drop_duplicates().itertuples(index=False))
+        raise QuoteFileError(f"The file quotes the same option more than once with different "
+                             f"prices ({ks}), so it is unclear which quote to use.")
     return same.reset_index(drop=True)
 
 
