@@ -16,9 +16,9 @@ from plotly.subplots import make_subplots
 
 import clock
 
-NAVY, NAVY_2, AMBER, GREEN, RED = "#0b2d72", "#4f7cc4", "#c98a00", "#1f7a46", "#b3261e"
-GRAY, LIGHT, INK, INK_2 = "#6b7580", "#d5dae0", "#1e252d", "#4f5965"
-FONT = "Source Sans Pro, Segoe UI, Helvetica, Arial, sans-serif"
+NAVY, NAVY_2, AMBER, GREEN, RED = "#0b2d72", "#4f7cc4", "#a3650a", "#1f7a46", "#b3261e"
+GRAY, LIGHT, INK, INK_2 = "#64748b", "#e2e8f0", "#1e293b", "#475569"
+FONT = ('-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif')
 TIME_STOPS = ["#b4c6e7", "#4f7cc4", "#0b2d72", "#06173d"]   # early (light) to late (dark)
 
 
@@ -48,9 +48,9 @@ def _layout(fig: go.Figure, height: int = 420, title: str | None = None, **kw) -
         settings["title"] = dict(text=title, x=0, xanchor="left", font=dict(size=15, color=INK))
     settings.update(kw)                 # chart-specific settings win over the defaults
     fig.update_layout(**settings)
-    fig.update_xaxes(showgrid=True, gridcolor="#eef1f5", zeroline=False, linecolor=LIGHT,
+    fig.update_xaxes(showgrid=True, gridcolor="#f1f5f9", zeroline=False, linecolor=LIGHT,
                      ticks="outside", tickcolor=LIGHT)
-    fig.update_yaxes(showgrid=True, gridcolor="#eef1f5", zeroline=False, linecolor=LIGHT)
+    fig.update_yaxes(showgrid=True, gridcolor="#f1f5f9", zeroline=False, linecolor=LIGHT)
     return fig
 
 
@@ -76,7 +76,7 @@ def _label_spot(fig, spot, xs, ys_list, text, color=NAVY):
 
 def _zero(fig, row=None, col=None):
     kw = dict(row=row, col=col) if row else {}
-    fig.add_hline(y=0, line=dict(color="#9aa4ae", width=1), **kw)
+    fig.add_hline(y=0, line=dict(color="#94a3b8", width=1), **kw)
 
 
 def clock_axis(day: date, minutes_left) -> list[datetime]:
@@ -175,7 +175,7 @@ def signed_usd(v: float, d: int = 0) -> str:
 def _pnl_colorscale(lo: float, hi: float) -> tuple[list, float, float]:
     """Red for losses, green for profits, near-white at exactly $0, each side scaled to its own
     largest amount (so a capped loss still reads as red next to a large profit)."""
-    pale = "#f7f7f5"
+    pale = "#f8fafc"
     if lo < 0 < hi:
         return [[0, RED], [-lo / (hi - lo), pale], [1, GREEN]], lo, hi
     if hi > 0:
@@ -218,7 +218,7 @@ def surface3d(levels, minutes, Z, zlabel: str, fmt: str) -> go.Figure:
         hovertemplate="index %{x:,.0f}<br>%{customdata}<br>" + zlabel + " %{z:" + fmt + "}<extra></extra>",
         customdata=np.array([[t] * len(levels) for t in tlabels]),
         contours=dict(z=dict(show=True, usecolormap=True, project_z=True, width=1))))
-    axis = dict(backgroundcolor="#ffffff", gridcolor="#e3e7ec", showspikes=False)
+    axis = dict(backgroundcolor="#ffffff", gridcolor="#e2e8f0", showspikes=False)
     fig.update_layout(
         template="plotly_white", height=600, font=dict(family=FONT, size=12, color=INK),
         margin=dict(l=0, r=0, t=0, b=0),

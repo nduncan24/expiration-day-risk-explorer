@@ -4,9 +4,9 @@
 base = "light"
 primaryColor = "#0b2d72"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f4f6f9"
-textColor = "#1e252d"
-borderColor = "#d5dae0"
+secondaryBackgroundColor = "#f8fafc"
+textColor = "#1e293b"
+borderColor = "#e2e8f0"
 linkColor = "#1d4590"
 baseRadius = "medium"
 showWidgetBorder = true
@@ -14,11 +14,11 @@ showSidebarBorder = true
 metricValueFontSize = "1.65rem"
 metricValueFontWeight = 650
 headingFontWeights = [700, 650, 600, 600, 600, 600]
-dataframeHeaderBackgroundColor = "#eaf1fa"
-chartCategoricalColors = ["#0b2d72", "#c98a00", "#1f7a46", "#b3261e", "#6b7580", "#4f7cc4"]
+dataframeHeaderBackgroundColor = "#f1f5f9"
+chartCategoricalColors = ["#0b2d72", "#a3650a", "#1f7a46", "#b3261e", "#64748b", "#4f7cc4"]
 
 [theme.sidebar]
-backgroundColor = "#f4f6f9"
+backgroundColor = "#f8fafc"
 
 [client]
 toolbarMode = "minimal"

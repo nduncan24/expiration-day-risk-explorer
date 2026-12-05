@@ -39,8 +39,8 @@ st.markdown("""
 .erx-badge.ok {background:#e6f4ea; color:#1f7a46; border-color:#c9e6d2;}
 .erx-badge.info {background:#eaf1fa; color:#0b2d72; border-color:#d3e0f3;}
 .erx-badge.scen {background:#fdf3dc; color:#8a5d00; border-color:#f3dfae;}
-.erx-legs {font-size:1rem; color:#1e252d; margin:.2rem 0 .8rem 0;}
-.erx-muted {color:#4f5965; font-size:.92rem;}
+.erx-legs {font-size:1rem; color:#1e293b; margin:.2rem 0 .8rem 0;}
+.erx-muted {color:#475569; font-size:.92rem;}
 h3 {margin-top:.6rem;}
 </style>""", unsafe_allow_html=True)
 
