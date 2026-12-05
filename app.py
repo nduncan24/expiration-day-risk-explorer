@@ -71,7 +71,7 @@ h3 {margin-top:.6rem;}
 /* Financial figures in one tabular, monospaced face -- distinct from the sans body text,
    so numbers read as data (like a trading screen) rather than ordinary prose. */
 [data-testid="stMetricValue"] {
-    font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
+    font-family: "Courier New", Courier, monospace;
     font-variant-numeric: tabular-nums;
     letter-spacing: -.01em;
 }
