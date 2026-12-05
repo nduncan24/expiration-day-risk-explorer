@@ -189,7 +189,7 @@ with st.sidebar:
                 '<span>Expiration-Day Risk Explorer</span></div>', unsafe_allow_html=True)
     st.caption("Same-day S&P 500 options (SPXW), from quotes to Greeks to the 4:00 PM close.")
 
-    st.markdown("**1 · Quotes**")
+    st.markdown("**:material/query_stats: 1 · Quotes**")
     source = st.segmented_control("Quote source", ["Sample snapshot", "Upload a Cboe file"],
                                   default="Sample snapshot", required=True,
                                   label_visibility="collapsed")
@@ -224,7 +224,7 @@ atm_iv = float(c.smile_vol(atm))
 em_now = sc.expected_move(spot, atm_iv, c.minutes_left)
 
 with st.sidebar:
-    st.markdown("**2 · Position**")
+    st.markdown("**:material/tune: 2 · Position**")
     strategy = st.selectbox("Strategy", list(sc.STRATEGIES), help="Hull Ch. 12 strategies.")
     st.caption(sc.STRATEGIES[strategy])
     kind = "call"
@@ -249,7 +249,7 @@ with st.sidebar:
         help="Mid-quote: the average of bid and ask. Pay the spread: buy at the ask and sell at the "
              "bid, what a market order would typically get (Hull problem 10.27).")
 
-    st.markdown("**3 · Scenario** · modeled")
+    st.markdown("**:material/timeline: 3 · Scenario** · modeled")
     span = max(50, int(ceil(3 * em_now / 10.0) * 10))
     move = st.slider("Index move from now (points)", -span, span, 0, 5, key=f"move_{span}",
                      help="A hypothetical move in the S&P 500 from its level in the quotes.")
@@ -403,8 +403,10 @@ with st.container(border=True, key="erx-readout"):
 # Tabs
 # ---------------------------------------------------------------------------------------------
 
-tabs = st.tabs(["Now", "Price moves", "Passing hours", "Scenario map", "At 4 PM",
-                "Quotes & checks", "Method"])
+tabs = st.tabs([":material/schedule: Now", ":material/show_chart: Price moves",
+                ":material/hourglass_bottom: Passing hours", ":material/grid_view: Scenario map",
+                ":material/flag: At 4 PM", ":material/fact_check: Quotes & checks",
+                ":material/functions: Method"])
 half_width = max(2.5 * em_now, 3 * width, 60, abs(move) + 30)
 levels = sc.level_grid(spot, half_width)
 later = [m for m in KEY_TIMES if m < c.minutes_left]
