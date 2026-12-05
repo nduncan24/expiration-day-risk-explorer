@@ -42,6 +42,20 @@ st.markdown("""
 .erx-legs {font-size:1rem; color:#1e293b; margin:.2rem 0 .8rem 0;}
 .erx-muted {color:#475569; font-size:.92rem;}
 h3 {margin-top:.6rem;}
+
+/* Cards (KPI metrics and bordered containers) sit on a soft page tint, so they read as
+   cards rather than blending into a flat white page. */
+[data-testid="stMetric"], [class*="st-key-erx-readout"], [class*="st-key-erx-check-"] {
+    background:#ffffff;
+    box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 1px 6px rgba(15,23,42,.04);
+}
+
+/* Columns (KPI row, Now tab, At-4-PM row) reflow instead of truncating labels and values
+   on a narrower screen. */
+[data-testid="stHorizontalBlock"] {flex-wrap: wrap !important; row-gap: 1rem;}
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    flex: 1 1 210px !important; min-width: 0 !important;
+}
 </style>""", unsafe_allow_html=True)
 
 
@@ -328,7 +342,7 @@ k[5].metric("Vega · $ per vol point", usd(show["vega_per_pt"], 0, sign=True),
 
 # ---- Plain-English read-out ---------------------------------------------------------------
 late = sc.evaluate(pos, mkt, S=scen_level, minutes=min(5, scen_minutes), vol_shift=vol_shift)
-with st.container(border=True):
+with st.container(border=True, key="erx-readout"):
     g = show
     lines = [
         f"**Direction.** If the S&P 500 rises 1 point, the position "
@@ -543,7 +557,7 @@ with tabs[5]:
         summary.append(badge(f"{count[checks.NA]} not applicable"))
     st.markdown(f'<div class="erx-badges">{"".join(summary)}</div>', unsafe_allow_html=True)
     for chk in results:
-        with st.container(border=True):
+        with st.container(border=True, key=f"erx-check-{chk.name}"):
             st.markdown(md(f"{icon[chk.status]} **{chk.name}.** {chk.result}"))
             st.caption(md(f"Compared with: {chk.reference}"))
 

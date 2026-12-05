@@ -3,8 +3,8 @@
 [theme]
 base = "light"
 primaryColor = "#0b2d72"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f8fafc"
+backgroundColor = "#f8fafc"
+secondaryBackgroundColor = "#f1f5f9"
 textColor = "#1e293b"
 borderColor = "#e2e8f0"
 linkColor = "#1d4590"
