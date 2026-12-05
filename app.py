@@ -25,6 +25,25 @@ HERE = Path(__file__).parent
 SAMPLE = HERE / "data" / "spx_pseudo_0dte_quotes_2026-11-05.csv"
 KEY_TIMES = [240, 120, 60, 30, 15, 5]          # 12:00, 2:00, 3:00, 3:30, 3:45, 3:55 PM
 
+
+def hourglass_svg(size: int) -> str:
+    """The app's mark: an hourglass, mostly full (navy, time on hand) with one amber drop
+    collected below (the scenario color) -- the same two colors the charts already use."""
+    return f'''<svg width="{size}" height="{round(size * 1.3)}" viewBox="0 0 40 52"
+        xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" style="flex:none">
+      <rect x="6" y="3" width="28" height="4" rx="2" fill="#0b2d72"/>
+      <rect x="6" y="45" width="28" height="4" rx="2" fill="#0b2d72"/>
+      <path d="M 9,7 L 31,7 C 31,15 22,19 20,25 C 18,19 9,15 9,7 Z" fill="#0b2d72"/>
+      <path d="M 20,27 C 22,32 23,34 23,38 C 23,41.5 21.8,43 20,43
+               C 18.2,43 17,41.5 17,38 C 17,34 18,32 20,27 Z" fill="#a3650a"/>
+      <path d="M 9,7 C 9,16 18,19.5 20,26 C 22,19.5 31,16 31,7"
+            fill="none" stroke="#0b2d72" stroke-width="1.1"/>
+      <path d="M 9,45 C 9,36 18,32.5 20,26 C 22,32.5 31,36 31,45"
+            fill="none" stroke="#0b2d72" stroke-width="1.1"/>
+      <circle cx="20" cy="28.5" r="0.9" fill="#a3650a"/>
+      <circle cx="20" cy="31.5" r="0.7" fill="#a3650a" opacity="0.7"/>
+    </svg>'''
+
 st.set_page_config(page_title="Expiration-Day Risk Explorer", page_icon="⏳", layout="wide",
                    initial_sidebar_state="expanded")
 st.markdown("""
@@ -42,6 +61,19 @@ st.markdown("""
 .erx-legs {font-size:1rem; color:#1e293b; margin:.2rem 0 .8rem 0;}
 .erx-muted {color:#475569; font-size:.92rem;}
 h3 {margin-top:.6rem;}
+
+.erx-brand {display:flex; align-items:center; gap:.5rem; margin:0 0 .1rem 0;}
+.erx-brand span {font-size:1.2rem; font-weight:700; color:#1e293b; line-height:1.15;}
+.erx-accent {height:4px; width:56px; border-radius:2px; margin-bottom:.5rem;
+             background:linear-gradient(90deg,#0b2d72,#a3650a);}
+
+/* Financial figures in one tabular, monospaced face -- distinct from the sans body text,
+   so numbers read as data (like a trading screen) rather than ordinary prose. */
+[data-testid="stMetricValue"] {
+    font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.01em;
+}
 
 /* Cards (KPI metrics and bordered containers) sit on a soft page tint, so they read as
    cards rather than blending into a flat white page. */
@@ -153,7 +185,8 @@ def reset_scenario():
 
 
 with st.sidebar:
-    st.markdown("### ⏳ Expiration-Day Risk Explorer")
+    st.markdown(f'<div class="erx-brand">{hourglass_svg(26)}'
+                '<span>Expiration-Day Risk Explorer</span></div>', unsafe_allow_html=True)
     st.caption("Same-day S&P 500 options (SPXW), from quotes to Greeks to the 4:00 PM close.")
 
     st.markdown("**1 · Quotes**")
@@ -261,7 +294,8 @@ scen_desc = (f"index {scen_level:,.0f} ({move:+,} pts) at {clock.label(scen_minu
 # Header
 # ---------------------------------------------------------------------------------------------
 
-st.markdown('<div class="erx-kicker">MSF 8615 Derivatives · Options and portfolio risk</div>',
+st.markdown('<div class="erx-accent"></div>'
+            '<div class="erx-kicker">MSF 8615 Derivatives · Options and portfolio risk</div>',
             unsafe_allow_html=True)
 st.title("Expiration-Day Risk Explorer")
 st.markdown("What is a same-day S&P 500 option worth right now, how sensitive is it, and how fast "
