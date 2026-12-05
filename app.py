@@ -26,20 +26,21 @@ SAMPLE = HERE / "data" / "spx_pseudo_0dte_quotes_2026-11-05.csv"
 KEY_TIMES = [240, 120, 60, 30, 15, 5]          # 12:00, 2:00, 3:00, 3:30, 3:45, 3:55 PM
 
 
-def hourglass_svg(size: int) -> str:
+def hourglass_svg(size: int, frame: str = "#0b2d72") -> str:
     """The app's mark: an hourglass, mostly full (navy, time on hand) with one amber drop
-    collected below (the scenario color) -- the same two colors the charts already use."""
+    collected below (the scenario color) -- the same two colors the charts already use.
+    `frame` is the glass/caps color -- pass a light color on a dark background."""
     return f'''<svg width="{size}" height="{round(size * 1.3)}" viewBox="0 0 40 52"
         xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" style="flex:none">
-      <rect x="6" y="3" width="28" height="4" rx="2" fill="#0b2d72"/>
-      <rect x="6" y="45" width="28" height="4" rx="2" fill="#0b2d72"/>
-      <path d="M 9,7 L 31,7 C 31,15 22,19 20,25 C 18,19 9,15 9,7 Z" fill="#0b2d72"/>
+      <rect x="6" y="3" width="28" height="4" rx="2" fill="{frame}"/>
+      <rect x="6" y="45" width="28" height="4" rx="2" fill="{frame}"/>
+      <path d="M 9,7 L 31,7 C 31,15 22,19 20,25 C 18,19 9,15 9,7 Z" fill="{frame}"/>
       <path d="M 20,27 C 22,32 23,34 23,38 C 23,41.5 21.8,43 20,43
                C 18.2,43 17,41.5 17,38 C 17,34 18,32 20,27 Z" fill="#a3650a"/>
       <path d="M 9,7 C 9,16 18,19.5 20,26 C 22,19.5 31,16 31,7"
-            fill="none" stroke="#0b2d72" stroke-width="1.1"/>
+            fill="none" stroke="{frame}" stroke-width="1.1"/>
       <path d="M 9,45 C 9,36 18,32.5 20,26 C 22,32.5 31,36 31,45"
-            fill="none" stroke="#0b2d72" stroke-width="1.1"/>
+            fill="none" stroke="{frame}" stroke-width="1.1"/>
       <circle cx="20" cy="28.5" r="0.9" fill="#a3650a"/>
       <circle cx="20" cy="31.5" r="0.7" fill="#a3650a" opacity="0.7"/>
     </svg>'''
@@ -63,7 +64,7 @@ st.markdown("""
 h3 {margin-top:.6rem;}
 
 .erx-brand {display:flex; align-items:center; gap:.5rem; margin:0 0 .1rem 0;}
-.erx-brand span {font-size:1.2rem; font-weight:700; color:#1e293b; line-height:1.15;}
+.erx-brand span {font-size:1.2rem; font-weight:700; color:#f1f5f9; line-height:1.15;}
 .erx-accent {height:4px; width:56px; border-radius:2px; margin-bottom:.5rem;
              background:linear-gradient(90deg,#0b2d72,#a3650a);}
 
@@ -185,7 +186,7 @@ def reset_scenario():
 
 
 with st.sidebar:
-    st.markdown(f'<div class="erx-brand">{hourglass_svg(26)}'
+    st.markdown(f'<div class="erx-brand">{hourglass_svg(26, frame="#f1f5f9")}'
                 '<span>Expiration-Day Risk Explorer</span></div>', unsafe_allow_html=True)
     st.caption("Same-day S&P 500 options (SPXW), from quotes to Greeks to the 4:00 PM close.")
 

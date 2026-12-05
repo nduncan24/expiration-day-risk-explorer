@@ -2,12 +2,12 @@
 # would send viewers' IP addresses to a third party); Streamlit's built-in font is used.
 [theme]
 base = "light"
-primaryColor = "#0b2d72"
+primaryColor = "#a3650a"
 backgroundColor = "#f8fafc"
 secondaryBackgroundColor = "#f1f5f9"
 textColor = "#1e293b"
 borderColor = "#e2e8f0"
-linkColor = "#1d4590"
+linkColor = "#a3650a"
 baseRadius = "medium"
 showWidgetBorder = true
 showSidebarBorder = true
@@ -18,7 +18,11 @@ dataframeHeaderBackgroundColor = "#f1f5f9"
 chartCategoricalColors = ["#0b2d72", "#a3650a", "#1f7a46", "#b3261e", "#64748b", "#4f7cc4"]
 
 [theme.sidebar]
-backgroundColor = "#f8fafc"
+backgroundColor = "#0b2d72"
+secondaryBackgroundColor = "#133a8c"
+textColor = "#f1f5f9"
+borderColor = "#2d4e8c"
+linkColor = "#f0b25e"
 
 [client]
 toolbarMode = "minimal"
