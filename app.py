@@ -502,7 +502,10 @@ with tabs[2]:
                                 else f"Scenario level ({scen_level:,.0f})")
     level_held = spot if hold == "now" else scen_level
     td = sc.across_time(pos, mkt, level=level_held, step=1, vol_shift=vol_shift)
-    st.plotly_chart(charts.through_the_day(td, day, c.minutes_left, scen_minutes), config=PLOT)
+    st.plotly_chart(charts.through_the_day_animated(td, day, c.minutes_left, scen_minutes),
+                    config=PLOT)
+    st.caption("Press ▶ Play to watch value and theta trace out from now to the close, index held "
+               "still, or drag the slider to jump straight to a time.")
     pick = td[td["minutes_left"].isin([c.minutes_left, *later, 1])]
     st.dataframe(styled(pd.DataFrame({
         "Clock": pick["clock"], "Value": pick["value"], "P&L": pick["pnl"],

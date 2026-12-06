@@ -136,31 +136,66 @@ def greek_vs_level(curves: pd.DataFrame, field: str, ylabel: str, spot: float, s
     return fig
 
 
-def through_the_day(df: pd.DataFrame, day: date, now_minutes: int,
-                    scenario_minutes: int) -> go.Figure:
-    """Index held still: position value (top) and theta in $ per minute (bottom) until the close."""
+def through_the_day_animated(df: pd.DataFrame, day: date, now_minutes: int,
+                             scenario_minutes: int, n_frames: int = 70) -> go.Figure:
+    """Index held still: position value (top) and theta in $ per minute (bottom) until the close,
+    drawn in frame by frame with a Plotly play button and a scrub slider, so value and theta
+    trace themselves out from now to the close rather than appearing all at once."""
     x = clock_axis(day, df["minutes_left"])
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+    n = len(df)
+    reveal_at = sorted(set(np.linspace(2, n, min(n_frames, n), dtype=int)))
+    value = df["value"].to_numpy()
+    theta = df["theta_per_min"].where(df["minutes_left"] > 0).to_numpy()
+    theta_neg = bool(df["theta_per_min"].iloc[0] < 0)
+    theta_color = RED if theta_neg else GREEN
+    theta_fill = "rgba(179,38,30,0.08)" if theta_neg else "rgba(31,122,70,0.08)"
+
+    frames = [go.Frame(name=clock.label(df["minutes_left"].iloc[k - 1]), traces=[0, 1],
+                       data=[go.Scatter(x=x[:k], y=value[:k]), go.Scatter(x=x[:k], y=theta[:k])])
+              for k in reveal_at]
+
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1,
                         subplot_titles=("Position value ($)", "Theta: $ per minute of time passing"),
                         row_heights=[0.55, 0.45])
-    fig.add_trace(go.Scatter(x=x, y=df["value"], name="Value", line=dict(color=NAVY, width=3),
+    k0 = reveal_at[0]
+    fig.add_trace(go.Scatter(x=x[:k0], y=value[:k0], name="Value", line=dict(color=NAVY, width=3),
                              hovertemplate="%{y:$,.0f}"), row=1, col=1)
-    theta = df["theta_per_min"].where(df["minutes_left"] > 0)
-    fig.add_trace(go.Scatter(x=x, y=theta, name="Theta per minute",
-                             line=dict(color=RED if df["theta_per_min"].iloc[0] < 0 else GREEN,
-                                       width=2.5), fill="tozeroy",
-                             fillcolor="rgba(179,38,30,0.08)" if df["theta_per_min"].iloc[0] < 0
-                             else "rgba(31,122,70,0.08)",
-                             hovertemplate="%{y:$,.2f} per min"), row=2, col=1)
+    fig.add_trace(go.Scatter(x=x[:k0], y=theta[:k0], name="Theta per minute",
+                             line=dict(color=theta_color, width=2.5), fill="tozeroy",
+                             fillcolor=theta_fill, hovertemplate="%{y:$,.2f} per min"), row=2, col=1)
     for r in (1, 2):
         _zero(fig, row=r, col=1)
-    xs = clock_axis(day, [scenario_minutes])[0]
     if scenario_minutes != now_minutes:
-        fig.add_vline(x=xs, line=dict(color=AMBER, width=1.5, dash="dot"))
-    _layout(fig, 520, showlegend=False)
-    fig.update_xaxes(tickformat="%-I:%M %p", row=2, col=1)
-    fig.update_yaxes(tickformat="$,.0f", row=1, col=1)
-    fig.update_yaxes(tickformat="$,.0f", row=2, col=1)
+        fig.add_vline(x=clock_axis(day, [scenario_minutes])[0],
+                      line=dict(color=AMBER, width=1.5, dash="dot"))
+    fig.frames = frames
+
+    pad1 = 0.06 * (np.nanmax(value) - np.nanmin(value) or 1.0)
+    pad2 = 0.06 * (np.nanmax(theta) - np.nanmin(theta) or 1.0)
+    _layout(fig, 560, showlegend=False, margin=dict(l=10, r=10, t=76, b=10),
+            updatemenus=[dict(
+                type="buttons", direction="left", x=0, y=1.16, xanchor="left", yanchor="bottom",
+                buttons=[
+                    dict(label="▶  Play", method="animate",
+                         args=[None, {"frame": {"duration": 70, "redraw": True},
+                                      "fromcurrent": True, "transition": {"duration": 0}}]),
+                    dict(label="Reset", method="animate",
+                         args=[[frames[0].name], {"frame": {"duration": 0, "redraw": True},
+                                                  "mode": "immediate"}]),
+                ])],
+            sliders=[dict(
+                active=0, x=0, y=-0.06, len=1.0, pad=dict(t=30),
+                currentvalue=dict(prefix="Clock time: ", font=dict(size=12, color=INK_2)),
+                steps=[dict(method="animate", label=f.name,
+                           args=[[f.name], {"frame": {"duration": 0, "redraw": True},
+                                            "mode": "immediate"}])
+                       for f in frames])])
+    fig.update_xaxes(range=[x[0], x[-1]], row=1, col=1)
+    fig.update_xaxes(range=[x[0], x[-1]], tickformat="%-I:%M %p", row=2, col=1)
+    fig.update_yaxes(range=[np.nanmin(value) - pad1, np.nanmax(value) + pad1],
+                     tickformat="$,.0f", row=1, col=1)
+    fig.update_yaxes(range=[np.nanmin(theta) - pad2, np.nanmax(theta) + pad2],
+                     tickformat="$,.0f", row=2, col=1)
     fig.update_annotations(font=dict(size=13, color=INK_2), x=0, xanchor="left")
     return fig
 
