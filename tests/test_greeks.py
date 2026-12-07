@@ -60,8 +60,11 @@ def test_all_greeks_match_derivagem_for_the_hull_option():
 def test_same_day_index_option_matches_derivagem():
     # DerivaGem 4.00a, Equity_FX_Indx_Fut_Opts_Calc sheet, Index, Black-Scholes - European, run by
     # Raghav Vohra on Dec 6, 2026 (Claude operated Excel; see AI_LOG.md): S = 7,680, K = 7,680,
-    # sigma = 16%, r = 3.75%, q = 1.2%, T = 360 / 98,280 = 0.0036630037 years (10:00 AM on the
-    # app's trading clock). Values as DerivaGem displays them.
+    # sigma = 16%, r = 3.75%, q = 1.2%, T = 360 / 98,280 = 0.0036630037 years (6 hours of trading
+    # time, as at 10:00 AM). Values as DerivaGem displays them. r and q are annual here, as DerivaGem
+    # takes them, so this checks the pricing formula itself; the app restates r and q per trading
+    # year before they meet trading-time T (clock.rate_in_trading_time), which is why the sample's
+    # 7,680 call is 29.70 in the app, not 30.03.
     # DerivaGem shows vega and rho per 1%, theta per day (our theta is per year, so / 365).
     # All twelve numbers agree to every decimal shown (largest gap: 3e-7 on the put's theta); the
     # tolerances are the ones in the team guide, wide enough for DerivaGem's approximation of N(x).

@@ -5,7 +5,8 @@ criterion 6). The numbers below are from the sample snapshot at commit `ee8b11c`
 critic-review fixes; re-check them on screen before the demo.
 
 Live app: https://expiration-day-risk-explorer.streamlit.app
-Backup: the same app run locally (`streamlit run app.py`) and screenshots of each tab.
+Backup: the same app run locally (`streamlit run app.py`), then the screenshots of each tab in
+`docs/screenshots/` (taken Dec 6 from the live app).
 
 What the rubric asks us to show, and where it happens below:
 
@@ -52,9 +53,11 @@ Pick **delta = +$50.27** (or the position value) and walk it back:
 4. **How we know the formula is right** (Method tab and `tests/`):
    - Hull Example 19.1 (delta 0.522) and Examples 15.6, 17.1, 19.2–19.6.
    - DerivaGem output to six decimals (price 2.400534, delta 0.521605, gamma 0.065544).
-   - DerivaGem on our own option (Raghav's run, Dec 6): 7,680 call and put with 360 trading minutes
-     left. All twelve numbers match to every decimal DerivaGem shows (call price 30.0267042, delta
-     0.5057573). Screenshots in `docs/derivagem-call.png` and `docs/derivagem-put.png`.
+   - DerivaGem on a same-day index option (Raghav's run, Dec 6): 7,680 call and put, 16%, 360
+     trading minutes left, annual r = 3.75% and q = 1.2%. All twelve numbers match to every decimal
+     DerivaGem shows (call price 30.0267042, delta 0.5057573). It checks the formula, not the
+     sample's quote: the app restates rates per trading year, so its call is 29.70. Screenshots in
+     `docs/derivagem-call.png` and `docs/derivagem-put.png`.
    - Finite differences of the price function (another method), put-call parity.
 5. **The live check on this position** (Quotes & checks tab): Monte Carlo with 200,000 paths gives
    **$2,980.51 ± $9.77** against the formula's **$2,970**, 1.1 standard errors apart. An error in

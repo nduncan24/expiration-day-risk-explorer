@@ -29,7 +29,7 @@ the critic (Dec 2, all 7 findings fixed with tests); next, the team's own commit
 ## Next steps
 1. Nik's own commit: the critic findings and their fixes in `AI_LOG.md` section 2.
 2. Teammates' own commits (see `docs/SPEC.md` section 11); examiner practice; rehearse
-   `docs/demo-script.md`; backup screenshots of each tab just before the demo.
+   `docs/demo-script.md`; backup screenshots of each tab are in `docs/screenshots/` (Dec 6).
 3. Stretch, if time allows: live delayed quotes (S3), several snapshots in one day (S2).
 
 ## Open questions

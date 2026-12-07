@@ -69,6 +69,17 @@ expiration, all strikes → Download CSV) without opening it in Excel. The file 
 and never saved or committed. Licensed data (Bloomberg, FactSet, WRDS) does not go into this
 repository or into AI tools.
 
+**The real file we tested with.** On Dec 2, 2026 at 1:45 PM ET, Nik downloaded Cboe's free delayed
+quotes for SPX (same-day SPXW) and ran them through the app to test it on real data. Cboe asks for
+prior approval before its data or other website content is used beyond viewing
+([Use of Cboe Content](https://www.cboe.com/use-of-content)), so the file is not in this repository
+and is not redistributed in any form; the README and demo script quote only summary results of our
+checks on it (share of quotes inside their spreads, our deltas vs. Cboe's, one at-the-money
+volatility). The file was read by Claude (Anthropic) in the coding session logged in `AI_LOG.md`,
+to find what the app got wrong; nothing else from it was kept. It contains public market quotes
+only, no personal data. Because the file is not shared, those results cannot be reproduced from
+the repository; the tests check the same code paths on hand-built files in the same layout.
+
 ## Method
 
 | Step | What and why | Reference |
@@ -100,8 +111,10 @@ the rate keeps rising); vega in \$ per trading-time volatility point.
 
 ## Tests
 
-Run `pytest`. Each test compares the code with a number checked independently (113 tests, plus
-app smoke tests where Streamlit is installed).
+Run `pytest`. Each test compares the code with a number checked independently: 122 tests where
+Streamlit is installed, as in GitHub Actions (every push runs them; see the green check marks on
+the [commit list](https://github.com/nduncan24/expiration-day-risk-explorer/commits/main)), or
+114 where it is not and the app smoke tests are skipped.
 
 | What is checked | Independent reference |
 |---|---|
@@ -125,7 +138,7 @@ app smoke tests where Streamlit is installed).
 | Intrinsic and time value | Hand arithmetic: index 7,700, long 7,680 call → intrinsic \$2,000; put → 0; short call → −\$2,000 |
 | App | The page runs for every strategy and shows the sample's mid-quote value (`tests/test_app.py`) |
 | Regression (not independent) | Our presentation's numbers (\$3,410 call at 9:30, theta −\$4 and −\$39 a minute, delta 0.41 → 0.59 vs. 0.08 → 0.92), computed with this same model |
-| Same-day index option | DerivaGem 4.00a for S = K = 7,680, 16%, r = 3.75%, q = 1.2%, 360 trading minutes left: price and all Greeks, call and put, agree to every decimal DerivaGem shows (call 30.0267042, delta 0.5057573; put 29.3094066, delta −0.4941987) (run by Raghav, Dec 6, 2026, with Claude operating Excel) |
+| Same-day index option | DerivaGem 4.00a for S = K = 7,680, 16%, r = 3.75%, q = 1.2%, 360 trading minutes left: price and all Greeks, call and put, agree to every decimal DerivaGem shows (call 30.0267042, delta 0.5057573; put 29.3094066, delta −0.4941987) (run by Raghav, Dec 6, 2026, with Claude operating Excel). Rates are annual, as DerivaGem takes them (not the app's rates restated per trading year), so this checks the formula on a same-day index option, not the sample's 29.70 quote |
 
 **What the tests cannot establish.** They confirm that the code implements Black-Scholes correctly
 and reads the data correctly. They do not show that Black-Scholes is the right model for a real
@@ -186,4 +199,5 @@ the team approved (`docs/SPEC.md`). Details, the critic's review and examiner pr
 | `tests/` | The checks listed above |
 | `docs/SPEC.md` | The product spec the app was built from |
 | `docs/demo-script.md` | Who presents what on Dec 8, with the numbers to show and likely questions |
+| `docs/screenshots/` | Backup screenshots of every tab of the live app (Dec 6, sample data), in case the app is down at the demo |
 | `AI_LOG.md`, `AGENTS.md`, `PLAN.md`, `RUBRIC.md`, `docs/` | From the course template: AI log, agent rules, working plan, rubric, guides |
