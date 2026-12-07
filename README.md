@@ -125,6 +125,7 @@ app smoke tests where Streamlit is installed).
 | Intrinsic and time value | Hand arithmetic: index 7,700, long 7,680 call → intrinsic \$2,000; put → 0; short call → −\$2,000 |
 | App | The page runs for every strategy and shows the sample's mid-quote value (`tests/test_app.py`) |
 | Regression (not independent) | Our presentation's numbers (\$3,410 call at 9:30, theta −\$4 and −\$39 a minute, delta 0.41 → 0.59 vs. 0.08 → 0.92), computed with this same model |
+| Same-day index option | DerivaGem 4.00a for S = K = 7,680, 16%, r = 3.75%, q = 1.2%, 360 trading minutes left: price and all Greeks, call and put, agree to every decimal DerivaGem shows (call 30.0267042, delta 0.5057573; put 29.3094066, delta −0.4941987) (run by Raghav, Dec 6, 2026, with Claude operating Excel) |
 
 **What the tests cannot establish.** They confirm that the code implements Black-Scholes correctly
 and reads the data correctly. They do not show that Black-Scholes is the right model for a real

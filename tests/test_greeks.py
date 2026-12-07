@@ -57,6 +57,28 @@ def test_all_greeks_match_derivagem_for_the_hull_option():
     assert g["rho"] / 100 == pytest.approx(0.08907, abs=5e-6)
 
 
+def test_same_day_index_option_matches_derivagem():
+    # DerivaGem 4.00a, Equity_FX_Indx_Fut_Opts_Calc sheet, Index, Black-Scholes - European, run by
+    # Raghav Vohra on Dec 6, 2026 (Claude operated Excel; see AI_LOG.md): S = 7,680, K = 7,680,
+    # sigma = 16%, r = 3.75%, q = 1.2%, T = 360 / 98,280 = 0.0036630037 years (10:00 AM on the
+    # app's trading clock). Values as DerivaGem displays them.
+    # DerivaGem shows vega and rho per 1%, theta per day (our theta is per year, so / 365).
+    # All twelve numbers agree to every decimal shown (largest gap: 3e-7 on the put's theta); the
+    # tolerances are the ones in the team guide, wide enough for DerivaGem's approximation of N(x).
+    T = 360 / 98_280
+    for kind, dg in [("call", dict(price=30.0267042, delta=0.5057573, gamma=0.00536347,
+                                   vega=1.85406646, theta=-11.362199, rho=0.1411791)),
+                     ("put", dict(price=29.3094066, delta=-0.4941987, gamma=0.00536347,
+                                  vega=1.85406646, theta=-10.825748, rho=-0.1401009))]:
+        g = greeks(kind, S=7680.0, K=7680.0, T=T, sigma=0.16, r=0.0375, q=0.012)
+        assert g["price"] == pytest.approx(dg["price"], abs=0.005)
+        assert g["delta"] == pytest.approx(dg["delta"], abs=5e-6)
+        assert g["gamma"] == pytest.approx(dg["gamma"], abs=5e-7)
+        assert g["vega"] / 100 == pytest.approx(dg["vega"], abs=5e-5)
+        assert g["theta"] / 365 == pytest.approx(dg["theta"], abs=5e-4)
+        assert g["rho"] / 100 == pytest.approx(dg["rho"], abs=5e-6)
+
+
 def test_index_call_with_dividend_yield_matches_hull_example_17_1():
     # Hull Example 17.1, p. 392: index call, S0 = 930, K = 900, r = 8%, q = 3%, sigma = 20%,
     # T = 2 months -> c = 51.83 (one contract on 100 x the index costs $5,183)
