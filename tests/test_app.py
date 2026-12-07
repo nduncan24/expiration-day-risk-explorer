@@ -61,3 +61,24 @@ def test_a_short_position_colors_its_gains_the_same_on_both_cards(app):
     value, pnl = metric(app, "Position value"), metric(app, "Profit or loss")
     assert value.delta == pnl.delta and value.delta.startswith("+")
     assert value.proto.color == pnl.proto.color
+
+
+def test_passing_hours_chart_opens_fully_drawn_and_starts_at_the_quote_time():
+    # The animated chart must be readable before anyone presses Play: it opens on the whole day
+    # (every minute from now to the close drawn, slider at the last stop), and the slider's first
+    # stop is the quote time itself (10:00 AM on the sample), not a minute later.
+    import chain
+    import charts
+    import clock
+    import scenarios as sc
+    c = chain.build_chain(chain.read_cboe(SAMPLE.read_bytes()))
+    mkt = sc.Market.from_chain(c)
+    pos = sc.build_strategy(c, "Single option", center=7680)
+    td = sc.across_time(pos, mkt, step=1)
+    fig = charts.through_the_day_animated(td, c.snapshot.quote_time.date(), c.minutes_left,
+                                          c.minutes_left)
+    assert len(fig.data[0].x) == len(td)                  # value drawn for the whole day
+    slider = fig.layout.sliders[0]
+    assert slider.active == len(slider.steps) - 1
+    assert slider.steps[0].label == clock.label(c.minutes_left) == "10:00 AM"
+    assert slider.steps[-1].label == clock.label(0)

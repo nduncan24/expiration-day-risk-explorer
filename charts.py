@@ -139,11 +139,12 @@ def greek_vs_level(curves: pd.DataFrame, field: str, ylabel: str, spot: float, s
 def through_the_day_animated(df: pd.DataFrame, day: date, now_minutes: int,
                              scenario_minutes: int, n_frames: int = 70) -> go.Figure:
     """Index held still: position value (top) and theta in $ per minute (bottom) until the close,
-    drawn in frame by frame with a Plotly play button and a scrub slider, so value and theta
-    trace themselves out from now to the close rather than appearing all at once."""
+    with a Plotly play button and a scrub slider. It opens fully drawn (slider at 4:00 PM), so the
+    chart is readable before anyone touches it; Play redraws it from now to the close, frame by
+    frame, and the slider's first stop is the quote time itself."""
     x = clock_axis(day, df["minutes_left"])
     n = len(df)
-    reveal_at = sorted(set(np.linspace(2, n, min(n_frames, n), dtype=int)))
+    reveal_at = sorted(set(np.linspace(1, n, min(n_frames, n), dtype=int)))
     value = df["value"].to_numpy()
     theta = df["theta_per_min"].where(df["minutes_left"] > 0).to_numpy()
     theta_neg = bool(df["theta_per_min"].iloc[0] < 0)
@@ -157,7 +158,7 @@ def through_the_day_animated(df: pd.DataFrame, day: date, now_minutes: int,
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1,
                         subplot_titles=("Position value ($)", "Theta: $ per minute of time passing"),
                         row_heights=[0.55, 0.45])
-    k0 = reveal_at[0]
+    k0 = reveal_at[-1]                 # open on the whole day
     fig.add_trace(go.Scatter(x=x[:k0], y=value[:k0], name="Value", line=dict(color=NAVY, width=3),
                              hovertemplate="%{y:$,.0f}"), row=1, col=1)
     fig.add_trace(go.Scatter(x=x[:k0], y=theta[:k0], name="Theta per minute",
@@ -178,13 +179,13 @@ def through_the_day_animated(df: pd.DataFrame, day: date, now_minutes: int,
                 buttons=[
                     dict(label="▶  Play", method="animate",
                          args=[None, {"frame": {"duration": 70, "redraw": True},
-                                      "fromcurrent": True, "transition": {"duration": 0}}]),
+                                      "fromcurrent": False, "transition": {"duration": 0}}]),
                     dict(label="Reset", method="animate",
                          args=[[frames[0].name], {"frame": {"duration": 0, "redraw": True},
                                                   "mode": "immediate"}]),
                 ])],
             sliders=[dict(
-                active=0, x=0, y=-0.06, len=1.0, pad=dict(t=30),
+                active=len(frames) - 1, x=0, y=-0.06, len=1.0, pad=dict(t=30),
                 currentvalue=dict(prefix="Clock time: ", font=dict(size=12, color=INK_2)),
                 steps=[dict(method="animate", label=f.name,
                            args=[[f.name], {"frame": {"duration": 0, "redraw": True},
