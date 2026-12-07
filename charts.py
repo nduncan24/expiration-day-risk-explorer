@@ -16,9 +16,9 @@ from plotly.subplots import make_subplots
 
 import clock
 
-NAVY, NAVY_2, AMBER, GREEN, RED = "#0b2d72", "#4f7cc4", "#c98a00", "#1f7a46", "#b3261e"
-GRAY, LIGHT, INK, INK_2 = "#6b7580", "#d5dae0", "#1e252d", "#4f5965"
-FONT = "Source Sans Pro, Segoe UI, Helvetica, Arial, sans-serif"
+NAVY, NAVY_2, AMBER, GREEN, RED = "#0b2d72", "#4f7cc4", "#a3650a", "#1f7a46", "#b3261e"
+GRAY, LIGHT, INK, INK_2 = "#64748b", "#e2e8f0", "#1e293b", "#475569"
+FONT = ('-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif')
 TIME_STOPS = ["#b4c6e7", "#4f7cc4", "#0b2d72", "#06173d"]   # early (light) to late (dark)
 
 
@@ -48,9 +48,9 @@ def _layout(fig: go.Figure, height: int = 420, title: str | None = None, **kw) -
         settings["title"] = dict(text=title, x=0, xanchor="left", font=dict(size=15, color=INK))
     settings.update(kw)                 # chart-specific settings win over the defaults
     fig.update_layout(**settings)
-    fig.update_xaxes(showgrid=True, gridcolor="#eef1f5", zeroline=False, linecolor=LIGHT,
+    fig.update_xaxes(showgrid=True, gridcolor="#f1f5f9", zeroline=False, linecolor=LIGHT,
                      ticks="outside", tickcolor=LIGHT)
-    fig.update_yaxes(showgrid=True, gridcolor="#eef1f5", zeroline=False, linecolor=LIGHT)
+    fig.update_yaxes(showgrid=True, gridcolor="#f1f5f9", zeroline=False, linecolor=LIGHT)
     return fig
 
 
@@ -76,7 +76,7 @@ def _label_spot(fig, spot, xs, ys_list, text, color=NAVY):
 
 def _zero(fig, row=None, col=None):
     kw = dict(row=row, col=col) if row else {}
-    fig.add_hline(y=0, line=dict(color="#9aa4ae", width=1), **kw)
+    fig.add_hline(y=0, line=dict(color="#94a3b8", width=1), **kw)
 
 
 def clock_axis(day: date, minutes_left) -> list[datetime]:
@@ -136,31 +136,67 @@ def greek_vs_level(curves: pd.DataFrame, field: str, ylabel: str, spot: float, s
     return fig
 
 
-def through_the_day(df: pd.DataFrame, day: date, now_minutes: int,
-                    scenario_minutes: int) -> go.Figure:
-    """Index held still: position value (top) and theta in $ per minute (bottom) until the close."""
+def through_the_day_animated(df: pd.DataFrame, day: date, now_minutes: int,
+                             scenario_minutes: int, n_frames: int = 70) -> go.Figure:
+    """Index held still: position value (top) and theta in $ per minute (bottom) until the close,
+    with a Plotly play button and a scrub slider. It opens fully drawn (slider at 4:00 PM), so the
+    chart is readable before anyone touches it; Play redraws it from now to the close, frame by
+    frame, and the slider's first stop is the quote time itself."""
     x = clock_axis(day, df["minutes_left"])
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+    n = len(df)
+    reveal_at = sorted(set(np.linspace(1, n, min(n_frames, n), dtype=int)))
+    value = df["value"].to_numpy()
+    theta = df["theta_per_min"].where(df["minutes_left"] > 0).to_numpy()
+    theta_neg = bool(df["theta_per_min"].iloc[0] < 0)
+    theta_color = RED if theta_neg else GREEN
+    theta_fill = "rgba(179,38,30,0.08)" if theta_neg else "rgba(31,122,70,0.08)"
+
+    frames = [go.Frame(name=clock.label(df["minutes_left"].iloc[k - 1]), traces=[0, 1],
+                       data=[go.Scatter(x=x[:k], y=value[:k]), go.Scatter(x=x[:k], y=theta[:k])])
+              for k in reveal_at]
+
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1,
                         subplot_titles=("Position value ($)", "Theta: $ per minute of time passing"),
                         row_heights=[0.55, 0.45])
-    fig.add_trace(go.Scatter(x=x, y=df["value"], name="Value", line=dict(color=NAVY, width=3),
+    k0 = reveal_at[-1]                 # open on the whole day
+    fig.add_trace(go.Scatter(x=x[:k0], y=value[:k0], name="Value", line=dict(color=NAVY, width=3),
                              hovertemplate="%{y:$,.0f}"), row=1, col=1)
-    theta = df["theta_per_min"].where(df["minutes_left"] > 0)
-    fig.add_trace(go.Scatter(x=x, y=theta, name="Theta per minute",
-                             line=dict(color=RED if df["theta_per_min"].iloc[0] < 0 else GREEN,
-                                       width=2.5), fill="tozeroy",
-                             fillcolor="rgba(179,38,30,0.08)" if df["theta_per_min"].iloc[0] < 0
-                             else "rgba(31,122,70,0.08)",
-                             hovertemplate="%{y:$,.2f} per min"), row=2, col=1)
+    fig.add_trace(go.Scatter(x=x[:k0], y=theta[:k0], name="Theta per minute",
+                             line=dict(color=theta_color, width=2.5), fill="tozeroy",
+                             fillcolor=theta_fill, hovertemplate="%{y:$,.2f} per min"), row=2, col=1)
     for r in (1, 2):
         _zero(fig, row=r, col=1)
-    xs = clock_axis(day, [scenario_minutes])[0]
     if scenario_minutes != now_minutes:
-        fig.add_vline(x=xs, line=dict(color=AMBER, width=1.5, dash="dot"))
-    _layout(fig, 520, showlegend=False)
-    fig.update_xaxes(tickformat="%-I:%M %p", row=2, col=1)
-    fig.update_yaxes(tickformat="$,.0f", row=1, col=1)
-    fig.update_yaxes(tickformat="$,.0f", row=2, col=1)
+        fig.add_vline(x=clock_axis(day, [scenario_minutes])[0],
+                      line=dict(color=AMBER, width=1.5, dash="dot"))
+    fig.frames = frames
+
+    pad1 = 0.06 * (np.nanmax(value) - np.nanmin(value) or 1.0)
+    pad2 = 0.06 * (np.nanmax(theta) - np.nanmin(theta) or 1.0)
+    _layout(fig, 560, showlegend=False, margin=dict(l=10, r=10, t=76, b=10),
+            updatemenus=[dict(
+                type="buttons", direction="left", x=0, y=1.16, xanchor="left", yanchor="bottom",
+                buttons=[
+                    dict(label="▶  Play", method="animate",
+                         args=[None, {"frame": {"duration": 70, "redraw": True},
+                                      "fromcurrent": False, "transition": {"duration": 0}}]),
+                    dict(label="Reset", method="animate",
+                         args=[[frames[0].name], {"frame": {"duration": 0, "redraw": True},
+                                                  "mode": "immediate"}]),
+                ])],
+            sliders=[dict(
+                active=len(frames) - 1, x=0, y=-0.06, len=1.0, pad=dict(t=30),
+                currentvalue=dict(prefix="Clock time: ", font=dict(size=12, color=INK_2)),
+                steps=[dict(method="animate", label=f.name,
+                           args=[[f.name], {"frame": {"duration": 0, "redraw": True},
+                                            "mode": "immediate"}])
+                       for f in frames])])
+    fig.update_xaxes(range=[x[0], x[-1]], row=1, col=1)
+    fig.update_xaxes(range=[x[0], x[-1]], tickformat="%-I:%M %p", row=2, col=1)
+    fig.update_yaxes(range=[np.nanmin(value) - pad1, np.nanmax(value) + pad1],
+                     tickformat="$,.0f", row=1, col=1)
+    fig.update_yaxes(range=[np.nanmin(theta) - pad2, np.nanmax(theta) + pad2],
+                     tickformat="$,.0f", row=2, col=1)
     fig.update_annotations(font=dict(size=13, color=INK_2), x=0, xanchor="left")
     return fig
 
@@ -175,7 +211,7 @@ def signed_usd(v: float, d: int = 0) -> str:
 def _pnl_colorscale(lo: float, hi: float) -> tuple[list, float, float]:
     """Red for losses, green for profits, near-white at exactly $0, each side scaled to its own
     largest amount (so a capped loss still reads as red next to a large profit)."""
-    pale = "#f7f7f5"
+    pale = "#f8fafc"
     if lo < 0 < hi:
         return [[0, RED], [-lo / (hi - lo), pale], [1, GREEN]], lo, hi
     if hi > 0:
@@ -218,7 +254,7 @@ def surface3d(levels, minutes, Z, zlabel: str, fmt: str) -> go.Figure:
         hovertemplate="index %{x:,.0f}<br>%{customdata}<br>" + zlabel + " %{z:" + fmt + "}<extra></extra>",
         customdata=np.array([[t] * len(levels) for t in tlabels]),
         contours=dict(z=dict(show=True, usecolormap=True, project_z=True, width=1))))
-    axis = dict(backgroundcolor="#ffffff", gridcolor="#e3e7ec", showspikes=False)
+    axis = dict(backgroundcolor="#ffffff", gridcolor="#e2e8f0", showspikes=False)
     fig.update_layout(
         template="plotly_white", height=600, font=dict(family=FONT, size=12, color=INK),
         margin=dict(l=0, r=0, t=0, b=0),

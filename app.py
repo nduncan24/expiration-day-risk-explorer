@@ -25,6 +25,26 @@ HERE = Path(__file__).parent
 SAMPLE = HERE / "data" / "spx_pseudo_0dte_quotes_2026-11-05.csv"
 KEY_TIMES = [240, 120, 60, 30, 15, 5]          # 12:00, 2:00, 3:00, 3:30, 3:45, 3:55 PM
 
+
+def hourglass_svg(size: int, frame: str = "#0b2d72") -> str:
+    """The app's mark: an hourglass, mostly full (navy, time on hand) with one amber drop
+    collected below (the scenario color) -- the same two colors the charts already use.
+    `frame` is the glass/caps color -- pass a light color on a dark background."""
+    return f'''<svg width="{size}" height="{round(size * 1.3)}" viewBox="0 0 40 52"
+        xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true" style="flex:none">
+      <rect x="6" y="3" width="28" height="4" rx="2" fill="{frame}"/>
+      <rect x="6" y="45" width="28" height="4" rx="2" fill="{frame}"/>
+      <path d="M 9,7 L 31,7 C 31,15 22,19 20,25 C 18,19 9,15 9,7 Z" fill="{frame}"/>
+      <path d="M 20,27 C 22,32 23,34 23,38 C 23,41.5 21.8,43 20,43
+               C 18.2,43 17,41.5 17,38 C 17,34 18,32 20,27 Z" fill="#a3650a"/>
+      <path d="M 9,7 C 9,16 18,19.5 20,26 C 22,19.5 31,16 31,7"
+            fill="none" stroke="{frame}" stroke-width="1.1"/>
+      <path d="M 9,45 C 9,36 18,32.5 20,26 C 22,32.5 31,36 31,45"
+            fill="none" stroke="{frame}" stroke-width="1.1"/>
+      <circle cx="20" cy="28.5" r="0.9" fill="#a3650a"/>
+      <circle cx="20" cy="31.5" r="0.7" fill="#a3650a" opacity="0.7"/>
+    </svg>'''
+
 st.set_page_config(page_title="Expiration-Day Risk Explorer", page_icon="⏳", layout="wide",
                    initial_sidebar_state="expanded")
 st.markdown("""
@@ -39,9 +59,36 @@ st.markdown("""
 .erx-badge.ok {background:#e6f4ea; color:#1f7a46; border-color:#c9e6d2;}
 .erx-badge.info {background:#eaf1fa; color:#0b2d72; border-color:#d3e0f3;}
 .erx-badge.scen {background:#fdf3dc; color:#8a5d00; border-color:#f3dfae;}
-.erx-legs {font-size:1rem; color:#1e252d; margin:.2rem 0 .8rem 0;}
-.erx-muted {color:#4f5965; font-size:.92rem;}
+.erx-legs {font-size:1rem; color:#1e293b; margin:.2rem 0 .8rem 0;}
+.erx-muted {color:#475569; font-size:.92rem;}
 h3 {margin-top:.6rem;}
+
+.erx-brand {display:flex; align-items:center; gap:.5rem; margin:0 0 .1rem 0;}
+.erx-brand span {font-size:1.2rem; font-weight:700; color:#f1f5f9; line-height:1.15;}
+.erx-accent {height:4px; width:56px; border-radius:2px; margin-bottom:.5rem;
+             background:linear-gradient(90deg,#0b2d72,#a3650a);}
+
+/* Financial figures in one tabular, monospaced face -- distinct from the sans body text,
+   so numbers read as data (like a trading screen) rather than ordinary prose. */
+[data-testid="stMetricValue"] {
+    font-family: "Courier New", Courier, monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.01em;
+}
+
+/* Cards (KPI metrics and bordered containers) sit on a soft page tint, so they read as
+   cards rather than blending into a flat white page. */
+[data-testid="stMetric"], [class*="st-key-erx-readout"], [class*="st-key-erx-check-"] {
+    background:#ffffff;
+    box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 1px 6px rgba(15,23,42,.04);
+}
+
+/* Columns (KPI row, Now tab, At-4-PM row) reflow instead of truncating labels and values
+   on a narrower screen. */
+[data-testid="stHorizontalBlock"] {flex-wrap: wrap !important; row-gap: 1rem;}
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    flex: 1 1 210px !important; min-width: 0 !important;
+}
 </style>""", unsafe_allow_html=True)
 
 
@@ -139,10 +186,11 @@ def reset_scenario():
 
 
 with st.sidebar:
-    st.markdown("### ⏳ Expiration-Day Risk Explorer")
+    st.markdown(f'<div class="erx-brand">{hourglass_svg(26, frame="#f1f5f9")}'
+                '<span>Expiration-Day Risk Explorer</span></div>', unsafe_allow_html=True)
     st.caption("Same-day S&P 500 options (SPXW), from quotes to Greeks to the 4:00 PM close.")
 
-    st.markdown("**1 · Quotes**")
+    st.markdown("**:material/query_stats: 1 · Quotes**")
     source = st.segmented_control("Quote source", ["Sample snapshot", "Upload a Cboe file"],
                                   default="Sample snapshot", required=True,
                                   label_visibility="collapsed")
@@ -177,7 +225,7 @@ atm_iv = float(c.smile_vol(atm))
 em_now = sc.expected_move(spot, atm_iv, c.minutes_left)
 
 with st.sidebar:
-    st.markdown("**2 · Position**")
+    st.markdown("**:material/tune: 2 · Position**")
     strategy = st.selectbox("Strategy", list(sc.STRATEGIES), help="Hull Ch. 12 strategies.")
     st.caption(sc.STRATEGIES[strategy])
     kind = "call"
@@ -202,7 +250,7 @@ with st.sidebar:
         help="Mid-quote: the average of bid and ask. Pay the spread: buy at the ask and sell at the "
              "bid, what a market order would typically get (Hull problem 10.27).")
 
-    st.markdown("**3 · Scenario** · modeled")
+    st.markdown("**:material/timeline: 3 · Scenario** · modeled")
     span = max(50, int(ceil(3 * em_now / 10.0) * 10))
     move = st.slider("Index move from now (points)", -span, span, 0, 5, key=f"move_{span}",
                      help="A hypothetical move in the S&P 500 from its level in the quotes.")
@@ -247,7 +295,8 @@ scen_desc = (f"index {scen_level:,.0f} ({move:+,} pts) at {clock.label(scen_minu
 # Header
 # ---------------------------------------------------------------------------------------------
 
-st.markdown('<div class="erx-kicker">MSF 8615 Derivatives · Options and portfolio risk</div>',
+st.markdown('<div class="erx-accent"></div>'
+            '<div class="erx-kicker">MSF 8615 Derivatives · Options and portfolio risk</div>',
             unsafe_allow_html=True)
 st.title("Expiration-Day Risk Explorer")
 st.markdown("What is a same-day S&P 500 option worth right now, how sensitive is it, and how fast "
@@ -328,7 +377,7 @@ k[5].metric("Vega · $ per vol point", usd(show["vega_per_pt"], 0, sign=True),
 
 # ---- Plain-English read-out ---------------------------------------------------------------
 late = sc.evaluate(pos, mkt, S=scen_level, minutes=min(5, scen_minutes), vol_shift=vol_shift)
-with st.container(border=True):
+with st.container(border=True, key="erx-readout"):
     g = show
     lines = [
         f"**Direction.** If the S&P 500 rises 1 point, the position "
@@ -355,8 +404,10 @@ with st.container(border=True):
 # Tabs
 # ---------------------------------------------------------------------------------------------
 
-tabs = st.tabs(["Now", "Price moves", "Passing hours", "Scenario map", "At 4 PM",
-                "Quotes & checks", "Method"])
+tabs = st.tabs([":material/schedule: Now", ":material/show_chart: Price moves",
+                ":material/hourglass_bottom: Passing hours", ":material/grid_view: Scenario map",
+                ":material/flag: At 4 PM", ":material/fact_check: Quotes & checks",
+                ":material/functions: Method"])
 half_width = max(2.5 * em_now, 3 * width, 60, abs(move) + 30)
 levels = sc.level_grid(spot, half_width)
 later = [m for m in KEY_TIMES if m < c.minutes_left]
@@ -451,7 +502,10 @@ with tabs[2]:
                                 else f"Scenario level ({scen_level:,.0f})")
     level_held = spot if hold == "now" else scen_level
     td = sc.across_time(pos, mkt, level=level_held, step=1, vol_shift=vol_shift)
-    st.plotly_chart(charts.through_the_day(td, day, c.minutes_left, scen_minutes), config=PLOT)
+    st.plotly_chart(charts.through_the_day_animated(td, day, c.minutes_left, scen_minutes),
+                    config=PLOT)
+    st.caption("Press ▶ Play to watch value and theta trace out from now to the close, index held "
+               "still, or drag the slider to jump straight to a time.")
     pick = td[td["minutes_left"].isin([c.minutes_left, *later, 1])]
     st.dataframe(styled(pd.DataFrame({
         "Clock": pick["clock"], "Value": pick["value"], "P&L": pick["pnl"],
@@ -543,7 +597,7 @@ with tabs[5]:
         summary.append(badge(f"{count[checks.NA]} not applicable"))
     st.markdown(f'<div class="erx-badges">{"".join(summary)}</div>', unsafe_allow_html=True)
     for chk in results:
-        with st.container(border=True):
+        with st.container(border=True, key=f"erx-check-{chk.name}"):
             st.markdown(md(f"{icon[chk.status]} **{chk.name}.** {chk.result}"))
             st.caption(md(f"Compared with: {chk.reference}"))
 
