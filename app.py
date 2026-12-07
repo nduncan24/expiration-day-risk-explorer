@@ -530,10 +530,16 @@ with tabs[3]:
     st.subheader("Profit or loss by move and by time")
     step = nice_step(max(2 * em_now, abs(move)) / 6)          # ±2 standard deviations, 13 rows
     moves = np.arange(-6 * step, 6 * step + 1, step)
-    grid = sc.scenario_grid(pos, mkt, moves, time_list + [0], vol_shift)
-    grid = grid.rename(columns={clock.label(0): "4:00 PM close"})
+    map_times = clock.even_times(c.minutes_left)
+    grid = sc.scenario_grid(pos, mkt, moves, map_times, vol_shift)
+    grid.columns = ([f"{clock.label(map_times[0])} (now)"] + list(grid.columns[1:-1])
+                    + ["4:00 PM close"] if len(map_times) > 1 else [f"{clock.label(map_times[0])} (now)"])
+    gap = map_times[1] - map_times[2] if len(map_times) > 2 else 0
+    every = {60: "every hour", 30: "every 30 minutes", 15: "every 15 minutes", 5: "every 5 minutes"}
     st.plotly_chart(charts.scenario_heatmap(grid, spot), config={**PLOT, "displayModeBar": False})
-    st.caption(md("Each cell: profit or loss (in $) if the index has moved that far by that time, "
+    st.caption(md("Columns run from now to the close, "
+                  + (every.get(int(round(gap)), "evenly spaced") + " on the clock. " if gap else "")
+                  + "Each cell: profit or loss (in $) if the index has moved that far by that time, "
                   "holding each strike's implied volatility"
                   + (f" shifted by {vol_shift * 100:+.1f} points" if vol_shift else "")
                   + f". Rows span about ±2 standard deviations of the move to the close (±{em_now:,.0f} "

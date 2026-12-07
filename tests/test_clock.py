@@ -4,7 +4,7 @@ from datetime import datetime, time
 
 import pytest
 
-from clock import (MINUTES_PER_YEAR, clock_time, label, minutes_label, minutes_to_close,
+from clock import (MINUTES_PER_YEAR, clock_time, even_times, label, minutes_label, minutes_to_close,
                    per_minute, rate_from_trading_time, rate_in_trading_time, years)
 
 
@@ -61,3 +61,13 @@ def test_interest_runs_on_the_calendar_clock():
     r = 0.0375
     assert rate_in_trading_time(r) * years(360) == pytest.approx(r * 360 / 525_600, rel=1e-12)
     assert rate_from_trading_time(rate_in_trading_time(r)) == pytest.approx(r)
+
+
+def test_scenario_map_columns_are_evenly_spaced_clock_times():
+    labels = [label(m) for m in even_times(360)]          # 10:00 AM
+    assert labels == ["10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM"]
+    later = even_times(200)[1:]                                 # 12:40 PM: now, then on the hour
+    assert [label(m) for m in later] == ["1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM"]
+    assert len({a - b for a, b in zip(later, later[1:])}) == 1        # one step between columns
+    assert even_times(25)[1:] == [20.0, 15.0, 10.0, 5.0, 0.0]   # near the close: every 5 min
+    assert even_times(301)[1] == 240.0                          # no column a minute after now

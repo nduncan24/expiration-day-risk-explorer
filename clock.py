@@ -75,6 +75,22 @@ def label(minutes_left: float) -> str:
     return f"{hour}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'}"
 
 
+def even_times(minutes_left: float) -> list[float]:
+    """Evenly spaced clock times for the scenario map: now, then every hour on the hour to 4:00 PM.
+
+    With less time left the step shrinks (30, 15, then 5 minutes) so there are always a few
+    columns. Every column after the first is a round clock time, the same step apart; the last is
+    the close (0 minutes left).
+    """
+    now = max(float(minutes_left), 0.0)
+    for step in (60, 30, 15, 5):
+        later = [float(m) for m in range(int(now // step) * step, -1, -step)
+                 if m < now - step / 4 or (m == 0 and m < now)]       # no column a minute after now
+        if len(later) >= 4 or step == 5:
+            return [now] + later
+    return [now]
+
+
 def minutes_label(minutes_left: float) -> str:
     """Plain-English time left, e.g. '6 h 0 min', '45 min', 'at the close'."""
     m = int(round(max(minutes_left, 0)))
