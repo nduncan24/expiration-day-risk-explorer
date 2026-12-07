@@ -78,7 +78,9 @@ checks on it (share of quotes inside their spreads, our deltas vs. Cboe's, one a
 volatility). The file was read by Claude (Anthropic) in the coding session logged in `AI_LOG.md`,
 to find what the app got wrong; nothing else from it was kept. It contains public market quotes
 only, no personal data. Because the file is not shared, those results cannot be reproduced from
-the repository; the tests check the same code paths on hand-built files in the same layout.
+the repository; the tests check the same code paths on hand-built files in the same layout. We did not
+ask Cboe whether that counts as use beyond viewing, and on reflection it may; we will not send Cboe files
+to AI tools again without Cboe's approval.
 
 ## Method
 
