@@ -171,6 +171,7 @@ To rebuild the sample file: `python data/make_pseudo_quotes.py` (it writes the s
   them are refused, using NYSE's published calendar through 2028), no quotes from before the open, no
   positions held overnight, no early exercise (SPX is European).
 - **Not advice.** For teaching, not trading.
+- **Also.** Do keep in mind that for this scenario, values are at the model's mid-price and that closing a position means selling at the bid price.
 
 ## AI use
 
