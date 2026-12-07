@@ -113,10 +113,10 @@ the rate keeps rising); vega in \$ per trading-time volatility point.
 
 ## Tests
 
-Run `pytest`. Each test compares the code with a number checked independently: 122 tests where
+Run `pytest`. Each test compares the code with a number checked independently: 123 tests where
 Streamlit is installed, as in GitHub Actions (every push runs them; see the green check marks on
 the [commit list](https://github.com/nduncan24/expiration-day-risk-explorer/commits/main)), or
-114 where it is not and the app smoke tests are skipped.
+115 where it is not and the app smoke tests are skipped.
 
 | What is checked | Independent reference |
 |---|---|
