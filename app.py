@@ -49,7 +49,7 @@ st.set_page_config(page_title="Expiration-Day Risk Explorer", page_icon="⏳", l
                    initial_sidebar_state="expanded")
 st.markdown("""
 <style>
-.block-container {padding-top: 1.4rem; max-width: 1440px;}
+.block-container {padding-top: 4.4rem; max-width: 1440px;}
 .erx-kicker {color:#1d4590; font-weight:700; letter-spacing:.08em; font-size:.76rem;
              text-transform:uppercase; margin-bottom:-.4rem;}
 .erx-badges {margin:.2rem 0 .6rem 0;}
